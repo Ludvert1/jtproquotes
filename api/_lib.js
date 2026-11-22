@@ -732,7 +732,7 @@ function buildScope(raw, category) {
   return out;
 }
 
-async function draftQuote({ text, images, settings, property, company }) {
+async function draftQuote({ text, images, settings, property, company, lang }) {
   const { propertyBrief, propertyImages } = require("./_property");
   const content = [];
   (images || []).forEach((im, i) => {
@@ -752,6 +752,7 @@ async function draftQuote({ text, images, settings, property, company }) {
     type: "text",
     text: (hasText ? "Lead message and team notes:\n\n" + text.trim() + "\n\n" : "No written description was provided — work from the photos" + (brief ? " and property facts" : "") + ".\n\n")
       + (brief ? brief + "\n\n" : "")
+      + (lang === "es" ? "LANGUAGE: This quote is for a Spanish-speaking client. Write every free-text field in neutral Latin American Spanish — job title, project summary, finding titles and details, scope steps you write yourself, material descriptions, assumptions, risks, questions, and the reply template (keep placeholders like {{PRICE_FROM}} and {{PRICE_RANGE}} exactly as they are). Keep enum values, category names, scope step numbers and tool field names exactly as specified in English.\n\n" : "")
       + "Draft the quote with the quote_draft tool.",
   });
 
