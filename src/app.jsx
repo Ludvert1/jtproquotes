@@ -32,6 +32,16 @@ const JTPRO_COMPANY = {
 };
 const BLANK_COMPANY = { name: "Your Company", tag: "Licensed & Insured", area: "", cities: "", phone: "", email: "", site: "", short: "", signer: "", initials: "", logo: "" };
 let COMPANY = Object.assign({}, JTPRO_COMPANY);
+function LangSwitch({ dark }) {
+  return (
+    <span style={{ display: "inline-flex", gap: 2, fontSize: 12, fontWeight: 700, verticalAlign: "middle" }}>
+      {["en", "es"].map((l) => (
+        <button key={l} type="button" onClick={() => LANG !== l && setLang(l)} aria-label={l === "en" ? "English" : "Español"}
+          style={{ background: LANG === l ? BRAND.gold : "transparent", color: LANG === l ? BRAND.navy : (dark ? "#8FA0B8" : BRAND.sub), border: "1px solid " + (dark ? "#8FA0B8" : BRAND.line), borderRadius: 6, padding: "3px 8px", cursor: "pointer" }}>{l.toUpperCase()}</button>
+      ))}
+    </span>
+  );
+}
 const randomKey = () => { const a = new Uint8Array(18); crypto.getRandomValues(a); return Array.from(a, (b) => "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789"[b % 56]).join(""); };
 const initialsOf = (name) => String(name || "").replace(/\b(LLC|INC|CO|CORP|LTD)\b\.?/gi, "").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "Q";
 /* Profile fields saved in settings override the defaults. */
@@ -81,7 +91,7 @@ const KEEP_FOR_SERVICE = "Defects or delays arising from client-supplied materia
 const exclusionsFor = (cat, current) => {
   const base = (current || buildExclusions()).filter((e) => !e.service);
   if (!SERVICE_EXCLUSIONS[cat]) return base.map((e) => Object.assign({}, e, { on: true }));
-  return base.map((e) => Object.assign({}, e, { on: e.text === KEEP_FOR_SERVICE }))
+  return base.map((e) => Object.assign({}, e, { on: e.text === KEEP_FOR_SERVICE || e.text === SIQ_ES[KEEP_FOR_SERVICE] }))
     .concat(SERVICE_EXCLUSIONS[cat].map((t) => ({ id: uid(), text: t, on: true, service: true })));
 };
 
@@ -93,17 +103,25 @@ const buildScope = (cat, q) => (cat === "Holiday Lighting" && q
   : (SCOPE_TEMPLATES[cat] || SCOPE_TEMPLATES["Other"])).map((t) => ({ id: uid(), text: t, on: true }));
 const holidayTitle = (st, cov) => "Holiday lights — " + (HOLIDAY_STORIES[st] || HOLIDAY_STORIES["1"]) + ", " + (HOLIDAY_COVERAGE[cov] || HOLIDAY_COVERAGE.all).toLowerCase();
 const buildExclusions = () => STANDARD_EXCLUSIONS.map((t) => ({ id: uid(), text: t, on: true }));
+/* Scope and exclusion lines are stored as plain text on the quote. Standard
+   (unedited) lines are swapped between English and Spanish with the catalog;
+   anything the contractor typed is left exactly as written. */
+let SIQ_EN_REV = null;
+const L10N = (items, lang) => {
+  if (!SIQ_EN_REV) { SIQ_EN_REV = {}; Object.keys(SIQ_ES).forEach((k) => { SIQ_EN_REV[SIQ_ES[k]] = k; }); }
+  return (items || []).map((it) => { const en = SIQ_EN_REV[it.text] || it.text; const txt = lang === "es" ? (SIQ_ES[en] || it.text) : en; return txt === it.text ? it : Object.assign({}, it, { text: txt }); });
+};
 
 const STATUS = {
-  draft:    { label: "Draft", color: BRAND.sub, bg: "#ECEEF1" },
-  pending:  { label: "Pending review", color: BRAND.amber,  bg: "#FBF3DE" },
-  changes:  { label: "Changes requested", color: BRAND.red, bg: "#F9E5E3" },
-  approved: { label: "Approved", color: BRAND.green, bg: "#E2F2E9" },
-  sent:     { label: "Sent to client", color: BRAND.navySoft, bg: "#E4EBF6" },
-  negotiating: { label: "In negotiation", color: BRAND.gold, bg: "#F6EDD4" },
-  won:      { label: "Won", color: BRAND.green, bg: "#D7EEDF" },
-  lost:     { label: "Declined", color: BRAND.sub, bg: "#ECEEF1" },
-  void:     { label: "Void", color: "#7A6A55", bg: "#EDE7DC" },
+  draft:    { label: t("Draft"), color: BRAND.sub, bg: "#ECEEF1" },
+  pending:  { label: t("Pending review"), color: BRAND.amber,  bg: "#FBF3DE" },
+  changes:  { label: t("Changes requested"), color: BRAND.red, bg: "#F9E5E3" },
+  approved: { label: t("Approved"), color: BRAND.green, bg: "#E2F2E9" },
+  sent:     { label: t("Sent to client"), color: BRAND.navySoft, bg: "#E4EBF6" },
+  negotiating: { label: t("In negotiation"), color: BRAND.gold, bg: "#F6EDD4" },
+  won:      { label: t("Won"), color: BRAND.green, bg: "#D7EEDF" },
+  lost:     { label: t("Declined"), color: BRAND.sub, bg: "#ECEEF1" },
+  void:     { label: t("Void"), color: "#7A6A55", bg: "#EDE7DC" },
 };
 
 /* Voided quotes are ignored by every money figure and can never be printed,
@@ -175,7 +193,7 @@ const isOwnerRole = (u) => roleOf(u) === "owner";
 const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
 const hashPin = (s) => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0; return "h" + h.toString(36); };
 const money = (n) => (isNaN(n) ? "$0.00" : n.toLocaleString("en-US", { style: "currency", currency: "USD" }));
-const fmtDate = (iso) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+const fmtDate = (iso) => new Date(iso).toLocaleDateString(LANG === "es" ? "es-US" : "en-US", { month: "short", day: "numeric", year: "numeric" });
 
 /* ---------- config ----------
    Firebase settings live in config.js so you can edit them without
@@ -218,7 +236,8 @@ let TENANT = null;
 const fsBase = () => (TENANT ? db.collection("companies").doc(TENANT) : db);
 const col = (name) => fsBase().collection(name);
 const PRODUCT = (window.JTPQ_CONFIG && window.JTPQ_CONFIG.productName) || "S-I-Quotespro";
-const ALLOW_COMPANY_SIGNUP = !!(window.JTPQ_CONFIG && window.JTPQ_CONFIG.allowCompanySignup);
+const IS_PLAY_APP = window.SIQ_PLAY_APP === true;
+const ALLOW_COMPANY_SIGNUP = !IS_PLAY_APP && !!(window.JTPQ_CONFIG && window.JTPQ_CONFIG.allowCompanySignup);
 /* Referral: links like s-i-quotespro.com/?start&ref=maria. Kept for 30 days
    on this device so it survives a reload, and saved on the company at sign-up. */
 const REF_CODE = (() => {
@@ -309,9 +328,9 @@ class ErrorBoundary extends React.Component {
     return (
       <div className="min-h-screen flex items-center justify-center px-4" style={{ background: BRAND.navy }}>
         <div style={{ background: "#fff", borderRadius: 14, padding: 26, maxWidth: 440, textAlign: "center" }}>
-          <h2 style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 26, color: BRAND.navy, marginBottom: 8 }}>SOMETHING WENT WRONG</h2>
-          <p style={{ fontSize: 14, color: BRAND.sub, marginBottom: 16 }}>Your quotes are safe. We've been notified automatically. Reload to keep working.</p>
-          <Btn kind="gold" onClick={() => location.reload()}>Reload</Btn>
+          <h2 style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 26, color: BRAND.navy, marginBottom: 8 }}>{t("SOMETHING WENT WRONG")}</h2>
+          <p style={{ fontSize: 14, color: BRAND.sub, marginBottom: 16 }}>{t("Your quotes are safe. We've been notified automatically. Reload to keep working.")}</p>
+          <Btn kind="gold" onClick={() => location.reload()}>{t("Reload")}</Btn>
         </div>
       </div>
     );
@@ -380,11 +399,38 @@ function computeQuote(q, settings) {
   return { labor, materials, baseCost, overhead, totalCost, rawPrice, discount, total, profit, realMargin, deposit: total * 0.5 };
 }
 
+// Device recovery is isolated by company and signed-in account. A recovered
+// draft must still match its cloud revision before it may be written back.
+function nativeDraftPrefix(me) { return "siq_mobile_draft:" + (TENANT || "primary") + ":" + me.id + ":"; }
+function nativeDraftStore(me, quote, baseRevision) {
+  try { localStorage.setItem(nativeDraftPrefix(me) + quote.id, JSON.stringify({ quote, baseRevision, at: new Date().toISOString() })); return true; }
+  catch { return false; }
+}
+function nativeDrafts(me) {
+  try { return Object.keys(localStorage).filter((key) => key.startsWith(nativeDraftPrefix(me))).map((key) => JSON.parse(localStorage.getItem(key))).filter((x) => x && x.quote).sort((a, b) => b.at.localeCompare(a.at)); }
+  catch { return []; }
+}
+function nativeDraftRemove(me, id) { try { localStorage.removeItem(nativeDraftPrefix(me) + id); } catch {} }
+function nativeDraftContent(quote) { const copy = Object.assign({}, quote); delete copy.updatedAt; delete copy.__mobileBaseRevision; return JSON.stringify(copy); }
+function nativeRevision(quote) { return quote ? (quote.updatedAt || quote.createdAt || null) : null; }
+function nativeQuoteErrors(q, settings, submit) {
+  const errors = [];
+  if (!String(q.clientName || "").trim()) errors.push("Enter the client's name.");
+  for (const [key, label, min, max] of [["crew", "Crew size", 1, 1000], ["days", "Days on site", 0, 10000], ["hoursPerDay", "Hours per day", 0, 24], ["laborRate", "Hourly labor rate", 0, 100000], ["overheadPct", "Overhead", 0, 1000], ["marginPct", "Margin", 0, 99.99], ["discountPct", "Discount", 0, 100]]) {
+    const value = Number(q[key] == null ? (key === "overheadPct" ? settings.overheadPct : key === "marginPct" ? settings.targetMargin : 0) : q[key]);
+    if (!Number.isFinite(value) || value < min || value > max || (key === "crew" && !Number.isInteger(value))) errors.push(label + " must be " + (key === "crew" ? "a whole number " : "") + "between " + min + " and " + max + ".");
+  }
+  if (!isLaborOnly(q) && (q.items || []).some((x) => !Number.isFinite(Number(x.qty)) || !Number.isFinite(Number(x.price)) || Number(x.qty) < 0 || Number(x.price) < 0)) errors.push("Material quantities and prices must be zero or greater.");
+  const total = computeQuote(q, settings).total;
+  if (!Number.isFinite(total) || (submit && total <= 0)) errors.push("Add labor or materials so the quote total is greater than $0.");
+  return errors;
+}
+
 function marginHealth(m) {
-  if (m < 10) return { color: BRAND.red, label: "Too thin — you're barely covering costs" };
-  if (m < 20) return { color: BRAND.amber, label: "Thin margin — fine for repeat clients" };
-  if (m <= 38) return { color: BRAND.green, label: "Healthy — profitable and competitive" };
-  return { color: BRAND.amber, label: "High margin — double-check competitiveness" };
+  if (m < 10) return { color: BRAND.red, label: t("Too thin — you're barely covering costs") };
+  if (m < 20) return { color: BRAND.amber, label: t("Thin margin — fine for repeat clients") };
+  if (m <= 38) return { color: BRAND.green, label: t("Healthy — profitable and competitive") };
+  return { color: BRAND.amber, label: t("High margin — double-check competitiveness") };
 }
 
 /* ---------- shared UI ---------- */
@@ -438,8 +484,8 @@ const VAPID_PUBLIC = (window.JTPQ_CONFIG && window.JTPQ_CONFIG.vapidPublicKey)
 
 const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const isStandalone = () => (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || window.navigator.standalone === true;
-const nativePush = () => { try { return window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform() ? window.Capacitor.Plugins.PushNotifications : null; } catch { return null; } };
-const pushSupported = () => !!nativePush() || "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+const nativePush = () => { if (window.SIQ_PLAY_APP && !window.SIQ_NATIVE_PUSH_ENABLED) return null; try { return window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform() ? window.Capacitor.Plugins.PushNotifications : null; } catch { return null; } };
+const pushSupported = () => !(IS_PLAY_APP && !window.SIQ_NATIVE_PUSH_ENABLED) && (!!nativePush() || "serviceWorker" in navigator && "PushManager" in window && "Notification" in window);
 
 let swReg = null;
 async function getSW() {
@@ -545,16 +591,16 @@ function AlertsBell({ me }) {
       setState(s);
       if (s === "on") {
         const r = await tellServer({ test: true });
-        setMsg(r && r.ok ? "Alerts are on — a test alert is on its way." : "Alerts are on for this device. " + ((r && r.data && r.data.error) || ""));
+        setMsg(r && r.ok ? t("Alerts are on — a test alert is on its way.") : t("Alerts are on for this device. ") + ((r && r.data && r.data.error) || ""));
         logActivity(me.name, "Turned on phone alerts");
       }
-    } catch (e) { setMsg(e.message || "Couldn't turn alerts on."); }
+    } catch (e) { setMsg(e.message || t("Couldn't turn alerts on.")); }
     setBusy(false);
   };
   const test = async () => {
     setBusy(true); setMsg("");
     const r = await tellServer({ test: true });
-    setMsg(r && r.ok ? "Test sent — it should arrive in a few seconds." : ((r && r.data && r.data.error) || "Couldn't send the test."));
+    setMsg(r && r.ok ? t("Test sent — it should arrive in a few seconds.") : ((r && r.data && r.data.error) || t("Couldn't send the test.")));
     setBusy(false);
   };
 
@@ -565,31 +611,29 @@ function AlertsBell({ me }) {
     <div style={{ position: "relative" }}>
       <button onClick={() => setOpen(!open)} title={on ? "Phone alerts are on" : "Turn on phone alerts"}
         style={{ background: on ? "transparent" : BRAND.gold, color: on ? BRAND.goldBright : BRAND.navy, border: on ? "1px solid rgba(227,185,60,0.5)" : "none", padding: "6px 11px", borderRadius: 7, fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
-        {on ? "🔔 Alerts on" : "🔔 Turn on alerts"}
+        {on ? t("🔔 Alerts on") : t("🔔 Turn on alerts")}
       </button>
       {open && (
         <div style={{ position: "fixed", left: "50%", transform: "translateX(-50%)", top: 72, width: 320, maxWidth: "calc(100vw - 32px)", background: "#fff", borderRadius: 12, boxShadow: "0 10px 30px rgba(0,0,0,0.25)", padding: 16, zIndex: 40 }}>
-          <div style={{ fontWeight: 700, color: BRAND.navy, marginBottom: 8 }}>Phone alerts</div>
-          {state === "on" && <div style={p}>This device will ring and vibrate for {canManage(me) ? "quotes waiting for your approval and new Thumbtack leads" : "quotes that are approved or sent back to you"} — even with the app closed.</div>}
-          {state === "default" && <div style={p}>Get a sound, vibration and a badge on your phone for {canManage(me) ? "quotes waiting for approval and new leads" : "approved and sent-back quotes"}. Tap below, then choose <strong>Allow</strong>.</div>}
+          <div style={{ fontWeight: 700, color: BRAND.navy, marginBottom: 8 }}>{t("Phone alerts")}</div>
+          {state === "on" && <div style={p}>{t("This device will ring and vibrate for")} {canManage(me) ? t("quotes waiting for your approval and new Thumbtack leads") : t("quotes that are approved or sent back to you")} {t("— even with the app closed.")}</div>}
+          {state === "default" && <div style={p}>{t("Get a sound, vibration and a badge on your phone for")} {canManage(me) ? t("quotes waiting for approval and new leads") : t("approved and sent-back quotes")}{t(". Tap below, then choose")} <strong>{t("Allow")}</strong>.</div>}
           {state === "needs-install" && (
-            <div style={p}>
-              On iPhone, alerts only work from the Home Screen app:
-              <ol style={{ paddingLeft: 18, margin: "6px 0" }}>
-                <li style={{ listStyle: "decimal" }}>Tap the <strong>Share</strong> button (square with an arrow) in Safari</li>
-                <li style={{ listStyle: "decimal" }}>Choose <strong>Add to Home Screen</strong> → Add</li>
-                <li style={{ listStyle: "decimal" }}>Open <strong>{PRODUCT}</strong> from the new icon, sign in, and tap <strong>Turn on alerts</strong></li>
+            <div style={p}>{t("On iPhone, alerts only work from the Home Screen app:")}<ol style={{ paddingLeft: 18, margin: "6px 0" }}>
+                <li style={{ listStyle: "decimal" }}>{t("Tap the")} <strong>{t("Share")}</strong> {t("button (square with an arrow) in Safari")}</li>
+                <li style={{ listStyle: "decimal" }}>{t("Choose")} <strong>{t("Add to Home Screen")}</strong> {t("→ Add")}</li>
+                <li style={{ listStyle: "decimal" }}>{t("Open")} <strong>{PRODUCT}</strong> {t("from the new icon, sign in, and tap")} <strong>{t("Turn on alerts")}</strong></li>
               </ol>
             </div>
           )}
-          {state === "denied" && <div style={p}>Notifications are blocked for this site. Allow them in your phone's settings (Chrome: ⋮ → Settings → Site settings → Notifications; iPhone: Settings → Notifications → {PRODUCT}), then reload.</div>}
-          {state === "unsupported" && <div style={p}>This browser can't receive alerts. Use Chrome on Android, Safari from the Home Screen on iPhone, or Chrome/Edge on a computer.</div>}
-          {state === "checking" && <div style={p}>Checking…</div>}
+          {state === "denied" && <div style={p}>{t("Notifications are blocked for this site. Allow them in your phone's settings (Chrome: ⋮ → Settings → Site settings → Notifications; iPhone: Settings → Notifications →")} {PRODUCT}{t("), then reload.")}</div>}
+          {state === "unsupported" && <div style={p}>{t("This browser can't receive alerts. Use Chrome on Android, Safari from the Home Screen on iPhone, or Chrome/Edge on a computer.")}</div>}
+          {state === "checking" && <div style={p}>{t("Checking…")}</div>}
           {msg && <div style={{ fontSize: 12.5, fontWeight: 600, color: msg.indexOf("on") >= 0 || msg.indexOf("sent") >= 0 ? BRAND.green : BRAND.red, marginBottom: 8 }}>{msg}</div>}
           <div className="flex gap-2 flex-wrap">
-            {state === "default" && <Btn small kind="gold" onClick={turnOn} disabled={busy}>{busy ? "Turning on…" : "Turn on alerts"}</Btn>}
-            {state === "on" && <Btn small kind="ghost" onClick={test} disabled={busy}>{busy ? "Sending…" : "Send test alert"}</Btn>}
-            <Btn small kind="ghost" onClick={() => setOpen(false)}>Close</Btn>
+            {state === "default" && <Btn small kind="gold" onClick={turnOn} disabled={busy}>{busy ? t("Turning on…") : t("Turn on alerts")}</Btn>}
+            {state === "on" && <Btn small kind="ghost" onClick={test} disabled={busy}>{busy ? t("Sending…") : t("Send test alert")}</Btn>}
+            <Btn small kind="ghost" onClick={() => setOpen(false)}>{t("Close")}</Btn>
           </div>
         </div>
       )}
@@ -614,6 +658,18 @@ function App() {
   const [helpOpen, setHelpOpen] = useState(false);
   const [receiptId, setReceiptId] = useState("");
   const [adminOpen, setAdminOpen] = useState("");
+
+  useEffect(() => {
+    if (!IS_PLAY_APP) return;
+    const back = (event) => {
+      if (previewQuote) { event.preventDefault(); setPreviewQuote(null); }
+      else if (receiptId) { event.preventDefault(); setReceiptId(""); }
+      else if (helpOpen) { event.preventDefault(); setHelpOpen(false); }
+      else if (view !== "dashboard") { event.preventDefault(); setView("dashboard"); setActiveQuote(null); }
+    };
+    window.addEventListener("siq-native-back", back);
+    return () => window.removeEventListener("siq-native-back", back);
+  }, [view, previewQuote, receiptId, helpOpen]);
 
   const DEFAULT_SETTINGS ={ laborRate: 35, overheadPct: 10, targetMargin: 25, requireTeamCode: false, teamCode: "JTPRO-" + Math.random().toString(36).slice(2, 6).toUpperCase() };
 
@@ -658,7 +714,7 @@ function App() {
           profile = snap.data();
         } catch (e) {
           warn("could not load your profile")(e);
-          alert("Could not reach the database. Check your connection and try again.");
+          alert(t("Could not reach the database. Check your connection and try again."));
           fbAuth.signOut(); return;
         }
         // Not approved yet (or switched off again) — park them on a waiting
@@ -779,7 +835,7 @@ function App() {
     if (pendingCount > seenPending.current) {
       const n = pendingCount - seenPending.current;
       chime();
-      notify(n === 1 ? "A quote was just submitted for your approval." : n + " quotes were just submitted for your approval.");
+      notify(n === 1 ? t("A quote was just submitted for your approval.") : n + t(" quotes were just submitted for your approval."));
     }
     seenPending.current = pendingCount;
   }, [pendingCount, managerNow, me]);
@@ -797,9 +853,9 @@ function App() {
         let b;
         if (flag === "done" && sessionId) {
           b = await billingCall("sync", { sessionId });
-          if (live) notify(b.billingStatus === "trialing" ? "You're all set — free trial running. The $1 hold was released." : "Your plan is active. Thank you!");
+          if (live) notify(b.billingStatus === "trialing" ? t("You're all set — free trial running. The $1 hold was released.") : t("Your plan is active. Thank you!"));
         } else b = await billingCall("status");
-        if (flag === "cancel" && live) notify("Checkout canceled — nothing was charged.");
+        if (flag === "cancel" && live) notify(t("Checkout canceled — nothing was charged."));
         if (live) setBilling(b);
       } catch (e) { warn("billing")(e); if (live) setBilling({ access: "ok", error: e.message }); }
     };
@@ -821,7 +877,7 @@ function App() {
   const [askedReview, setAskedReview] = useState(false);
   const reviewSeen = () => { try { return !!(localStorage.getItem("siq_asked_review_" + (TENANT || "")) || localStorage.getItem("siq_reviewed_" + (TENANT || ""))); } catch { return true; } };
   // Ask an owner once, after they've made 5 quotes (never on top of the free-quote heads-up).
-  const inTrial = !!(TENANT && billing && billing.enabled && billing.quoteLimit && billing.billingStatus !== "active" && ["trial", "ok"].includes(billing.access));
+  const inTrial = !IS_PLAY_APP && !!(TENANT && billing && billing.enabled && billing.quoteLimit && billing.billingStatus !== "active" && ["trial", "ok"].includes(billing.access));
   const warnKey = "siq_warn_lastquote_" + (TENANT || "");
   const [warned, setWarned] = useState(() => { try { return !!localStorage.getItem(warnKey); } catch { return false; } });
   const showLastQuoteAlert = inTrial && !warned && billing.quotesUsed === billing.quoteLimit - 1;
@@ -865,8 +921,8 @@ function App() {
   if (cloudInitError) return (
     <div className="min-h-screen flex items-center justify-center px-4" style={{ background: BRAND.navy }}>
       <div style={{ background: "#fff", borderRadius: 14, padding: 26, maxWidth: 460 }}>
-        <h2 style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 24, color: BRAND.navy, marginBottom: 8 }}>CONFIGURATION PROBLEM</h2>
-        <p style={{ fontSize: 14, color: BRAND.sub }}>The database settings in <code>config.js</code> are not valid, so the app cannot start.</p>
+        <h2 style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 24, color: BRAND.navy, marginBottom: 8 }}>{t("CONFIGURATION PROBLEM")}</h2>
+        <p style={{ fontSize: 14, color: BRAND.sub }}>{t("The database settings in")} <code>config.js</code> {t("are not valid, so the app cannot start.")}</p>
         <p style={{ fontSize: 13, color: BRAND.red, marginTop: 10 }}>{cloudInitError}</p>
       </div>
     </div>
@@ -875,7 +931,7 @@ function App() {
   // quotes must be loaded too — rendering before it arrives crashes the dashboard.
   if (!users || !settings || (me && !quotes)) return (
     <div className="min-h-screen flex items-center justify-center" style={{ background: BRAND.navy }}>
-      <div style={{ color: BRAND.gold, fontFamily: "'Barlow Condensed', sans-serif", fontSize: 24, letterSpacing: "0.15em" }}>LOADING {PRODUCT.toUpperCase()}…</div>
+      <div style={{ color: BRAND.gold, fontFamily: "'Barlow Condensed', sans-serif", fontSize: 24, letterSpacing: "0.15em" }}>{t("LOADING")} {PRODUCT.toUpperCase()}…</div>
     </div>
   );
 
@@ -890,10 +946,19 @@ function App() {
   const myQuotes = Object.values(quotes).filter((q) => q.createdBy === me.id);
   const visibleQuotes = isManager ? Object.values(quotes) : myQuotes;
 
-  const upsertQuote = async (q) => {
+  const upsertQuote = async (q, options) => {
     if (CLOUD) {
       const before = quotes && quotes[q.id];
-      await col("quotes").doc(q.id).set(q);
+      if (IS_PLAY_APP) {
+        const reference = col("quotes").doc(q.id);
+        await db.runTransaction(async (transaction) => {
+          const current = await transaction.get(reference);
+          const currentQuote = current.exists ? current.data() : null;
+          if (options && Object.prototype.hasOwnProperty.call(options, "expectedRevision") && nativeRevision(currentQuote) !== options.expectedRevision) throw new Error("This quote changed on another device. Your edits are kept on this phone. Reopen the current quote before applying changes.");
+          const signatures = currentQuote ? currentQuote.signatures : null;
+          transaction.set(reference, Object.assign({}, q, signatures ? { signatures } : {}));
+        });
+      } else await col("quotes").doc(q.id).set(q);
       /* A quote changing hands tells the right people — submitted → the
          approvers, approved or sent back → the associate. Fired after the
          save so the server reads the real stored quote, never trusting what
@@ -910,7 +975,37 @@ function App() {
     if (CLOUD) { await col("quotes").doc(id).delete(); return; }
     const next = Object.assign({}, quotes); delete next[id]; await saveQuotes(next);
   };
+  const saveSignature = async (quote, role, signature) => {
+    const matches = (current) => current && ["approved", "sent", "negotiating", "won"].includes(current.status)
+      && signatureFingerprint(current, settings) === signature.fingerprint;
+    const amend = (current) => {
+      if (!matches(current)) throw new Error("This quote changed. Reopen it and review the current version before signing.");
+      if (current.signatures && current.signatures[role] && current.signatures[role].fingerprint === signature.fingerprint) {
+        throw new Error("This signature is already recorded.");
+      }
+      return Object.assign({}, current, {
+        signatures: Object.assign({}, current.signatures || {}, { [role]: signature }),
+        history: (current.history || []).concat([{ at: signature.at, by: me.name, action: "Recorded " + role + " signature" }]),
+      });
+    };
+    let updated;
+    if (CLOUD) {
+      const reference = col("quotes").doc(quote.id);
+      await db.runTransaction(async (transaction) => {
+        const snapshot = await transaction.get(reference);
+        updated = amend(snapshot.exists ? snapshot.data() : null);
+        transaction.set(reference, updated);
+      });
+    } else {
+      updated = amend(quotes[quote.id]);
+      await upsertQuote(updated);
+    }
+    setPreviewQuote(updated);
+    notify(t("Signature recorded."));
+  };
   const logout = async () => {
+    if (IS_PLAY_APP && nativeDrafts(me).length && !window.confirm("There are unsynced quote edits on this phone. Signing out will erase those device copies. Stay signed in to recover and save them. Sign out and erase device copies?")) return;
+    if (IS_PLAY_APP) nativeDrafts(me).forEach((x) => nativeDraftRemove(me, x.quote.id));
     if (CLOUD) { await fbAuth.signOut(); TENANT = null; applyBrand(null, true); setMe(null); setView("dashboard"); return; }
     setMe(null); setView("dashboard"); await sessionClear();
   };
@@ -924,7 +1019,7 @@ function App() {
   if (isManager) navItems.push(["team", "Team & review"]);
   if (isManager) navItems.push(["receipts", "Receipts"]);
   if (isOwner) navItems.push(["settings", "Settings"]);
-  if (!TENANT && isOwner && CLOUD) navItems.push(["admin", "Admin"]);
+  if (!IS_PLAY_APP && !TENANT && isOwner && CLOUD) navItems.push(["admin", "Admin"]);
 
   return (
     <div className="min-h-screen" style={{ background: BRAND.paper, color: BRAND.ink }}>
@@ -939,26 +1034,25 @@ function App() {
               <div style={{ color: BRAND.goldBright, fontSize: 11, letterSpacing: "0.1em" }}>{PRODUCT.toUpperCase()}</div>
             </div>
           </div>
-          <nav className="flex items-center gap-1 flex-wrap">
-            {navItems.map(([k, l]) => (
+          <nav aria-label={t("Account")} className="flex items-center gap-1 flex-wrap">
+            {!IS_PLAY_APP && navItems.map(([k, l]) => (
               <button key={k} onClick={() => { setView(k); setActiveQuote(null); }}
-                style={{ background: view === k ? BRAND.gold : "transparent", color: view === k ? BRAND.navy : "#D8DEE9", border: "none", padding: "7px 14px", borderRadius: 7, fontWeight: 600, fontSize: 14, cursor: "pointer" }}>{l}</button>
+                style={{ background: view === k ? BRAND.gold : "transparent", color: view === k ? BRAND.navy : "#D8DEE9", border: "none", padding: "7px 14px", borderRadius: 7, fontWeight: 600, fontSize: 14, cursor: "pointer" }}>{t(l)}</button>
             ))}
-            {TENANT && <button onClick={() => setHelpOpen(true)} style={{ background: "transparent", color: BRAND.goldBright, border: `1px solid ${BRAND.gold}`, padding: "6px 12px", borderRadius: 7, fontWeight: 700, fontSize: 13, cursor: "pointer" }}>Help</button>}
+            {TENANT && <button onClick={() => setHelpOpen(true)} style={{ background: "transparent", color: BRAND.goldBright, border: `1px solid ${BRAND.gold}`, padding: "6px 12px", borderRadius: 7, fontWeight: 700, fontSize: 13, cursor: "pointer" }}>{t("Help")}</button>}
             <AlertsBell me={me} />
-            <button onClick={logout} style={{ background: "transparent", color: "#8FA0B8", border: "none", padding: "7px 10px", fontSize: 13, cursor: "pointer" }}>Sign out</button>
+            <LangSwitch dark /><button onClick={logout} style={{ background: "transparent", color: "#8FA0B8", border: "none", padding: "7px 10px", fontSize: 13, cursor: "pointer" }}>{t("Sign out")}</button>
           </nav>
         </div>
       </header>
 
       <main className="max-w-5xl mx-auto px-4 py-6">
-        <div className="mb-4 text-sm" style={{ color: BRAND.sub }}>
-          Signed in as <strong style={{ color: BRAND.ink }}>{me.name}</strong> · {ROLE_LABEL[roleOf(me)]}
+        <div className="mb-4 text-sm" style={{ color: BRAND.sub }}>{t("Signed in as")} <strong style={{ color: BRAND.ink }}>{me.name}</strong> · {ROLE_LABEL[roleOf(me)]}
         </div>
 
         {view === "dashboard" && inTrial && <TrialBanner billing={billing} isOwner={isOwner} onChoose={() => setPlanOpen(true)} />}
         {view === "dashboard" && TENANT && isOwner && !(settings.leadSetup && settings.leadSetup.done) && !leadLater && (
-          <ThumbtackSetup settings={settings} quotes={quotes} compact onPatch={mergeSettings} onDismiss={(done) => { setLeadLater(true); if (done) notify("Lead inbox connected — new leads will show up here."); }} />
+          <ThumbtackSetup settings={settings} quotes={quotes} compact onPatch={mergeSettings} onDismiss={(done) => { setLeadLater(true); if (done) notify(t("Lead inbox connected — new leads will show up here.")); }} />
         )}
         {view === "dashboard" && <Dashboard me={me} isOwner={isOwner} isManager={isManager} quotes={visibleQuotes} users={users} settings={settings}
           onOpen={(q) => { setActiveQuote(q); setView("edit"); }} onPreview={setPreviewQuote} onNew={() => setView("new")} onReceipt={(q) => setReceiptId(q.id)} onUpdate={upsertQuote} notify={notify}
@@ -969,19 +1063,19 @@ function App() {
               await deleteQuote(q.id);
               logActivity(me.name, "Permanently deleted quote", q.quoteNo);
               notify(`Quote ${q.quoteNo} deleted`);
-            } catch (e) { warn("delete quote")(e); notify("Could not delete that quote."); }
+            } catch (e) { warn("delete quote")(e); notify(t("Could not delete that quote.")); }
           }} />}
 
         {(view === "new" || view === "edit") && (
           <QuoteForm key={activeQuote ? activeQuote.id : "new"} me={me} isOwner={isOwner} isManager={isManager} settings={settings} notify={notify} existing={view === "edit" ? activeQuote : null}
             onAutosave={upsertQuote}
             onSave={async (q, opts) => {
-              await upsertQuote(q);
-              notify(q.status === "draft" ? "Draft saved — visible to the owner"
-                : q.status === "approved" ? "Quote saved & approved"
-                : q.status === "changes" ? "Sent back to " + ((users[q.createdBy] && users[q.createdBy].name) || "the associate")
-                : q.status === "void" ? "Quote voided"
-                : "Quote submitted for review");
+              await upsertQuote(q, opts);
+              notify(q.status === "draft" ? t("Draft saved — visible to the owner")
+                : q.status === "approved" ? t("Quote saved & approved")
+                : q.status === "changes" ? t("Sent back to ") + ((users[q.createdBy] && users[q.createdBy].name) || t("the associate"))
+                : q.status === "void" ? t("Quote voided")
+                : t("Quote submitted for review"));
               setView("dashboard"); setActiveQuote(null);
               // "Approve & create PDF" lands straight on the finished document.
               if (opts && opts.preview) setPreviewQuote(q);
@@ -995,10 +1089,16 @@ function App() {
 
         {view === "receipts" && isManager && <ReceiptsView quotes={Object.values(quotes)} settings={settings} onReceipt={(q) => setReceiptId(q.id)} />}
         {view === "admin" && !TENANT && isOwner && <AdminView notify={notify} openCid={adminOpen} />}
-        {view === "settings" && isOwner && <SettingsView settings={settings} quotes={quotes} billing={billing} notify={notify} onBilling={setBilling} onSave={async (s) => { try { await saveSettings(s); notify("Settings saved"); } catch (e) { notify(e.message || "Couldn't save settings. Try again."); } }} />}
+        {view === "settings" && isOwner && <SettingsView settings={settings} quotes={quotes} billing={billing} notify={notify} onBilling={setBilling} onSave={async (s) => { try { await saveSettings(s); notify(t("Settings saved")); } catch (e) { notify(e.message || t("Couldn't save settings. Try again.")); } }} />}
       </main>
 
-      {previewQuote && <PreviewModal quote={previewQuote} settings={settings} users={users} me={me} onClose={() => setPreviewQuote(null)} />}
+      {IS_PLAY_APP && <nav className="siq-mobile-nav" aria-label={t("Main navigation")}>
+        {navItems.map(([key, label]) => <button key={key} aria-current={(view === key || (key === "new" && view === "edit")) ? "page" : undefined} onClick={() => { setView(key); setActiveQuote(null); window.scrollTo(0, 0); }}>
+          <span aria-hidden="true">{({ dashboard: "▦", new: "+", team: "✓", receipts: "▤", settings: "⚙" })[key]}</span>
+          <span>{key === "dashboard" ? t("Home") : key === "team" ? t("Review") : t(label)}</span>
+        </button>)}
+      </nav>}
+      {previewQuote && <PreviewModal quote={previewQuote} settings={settings} users={users} me={me} onSign={saveSignature} onClose={() => setPreviewQuote(null)} />}
       {receiptId && quotes[receiptId] && <ReceiptModal quote={quotes[receiptId]} settings={settings} me={me} notify={notify} onSave={upsertQuote} onClose={() => setReceiptId("")} />}
       {helpOpen && <HelpModal me={me} notify={notify} onClose={() => setHelpOpen(false)} onReview={() => { setHelpOpen(false); setReviewOpen(true); }} />}
       {(reviewOpen || askReview) && <ReviewModal me={me} notify={notify} onClose={() => { setReviewOpen(false); setAskedReview(true); try { localStorage.setItem("siq_asked_review_" + (TENANT || ""), "1"); } catch {} }} />}
@@ -1022,18 +1122,18 @@ function PendingApproval({ profile, onSignOut }) {
         <div style={{ background: "#fff", borderRadius: 14, padding: 28, textAlign: "center" }}>
           <div style={{ fontSize: 40, marginBottom: 6 }}>{declined ? "🔒" : "⏳"}</div>
           <h2 style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 25, fontWeight: 700, color: BRAND.navy, letterSpacing: "0.04em", marginBottom: 10 }}>
-            {declined ? "ACCESS TURNED OFF" : "WAITING FOR APPROVAL"}
+            {declined ? t("ACCESS TURNED OFF") : t("WAITING FOR APPROVAL")}
           </h2>
           <p style={{ fontSize: 14, color: BRAND.sub, lineHeight: 1.55 }}>
             {declined
-              ? "This account no longer has access. Contact the owner if you think that's a mistake."
-              : "Your account was created and the owner has been notified. Once it's approved you'll be able to build quotes — this page unlocks on its own, no need to sign in again."}
+              ? t("This account no longer has access. Contact the owner if you think that's a mistake.")
+              : t("Your account was created and the owner has been notified. Once it's approved you'll be able to build quotes — this page unlocks on its own, no need to sign in again.")}
           </p>
           <div style={{ background: BRAND.paper, borderRadius: 10, padding: "12px 14px", marginTop: 16, fontSize: 13, color: BRAND.ink }}>
             <div style={{ fontWeight: 700 }}>{profile && profile.name}</div>
             <div style={{ color: BRAND.sub }}>{profile && profile.email}</div>
           </div>
-          <div className="mt-4"><Btn kind="ghost" onClick={onSignOut}>Sign out</Btn></div>
+          <div className="mt-4"><Btn kind="ghost" onClick={onSignOut}>{t("Sign out")}</Btn></div>
         </div>
         {!TENANT && <p style={{ color: "rgba(255,255,255,0.6)", fontSize: 12, textAlign: "center", marginTop: 14 }}>
           {COMPANY.name} · {COMPANY.area}
@@ -1139,61 +1239,58 @@ function CloudAuth({ gate }) {
 
   const resetPw = async () => {
     setErr(""); setMsg("");
-    if (!email.trim()) return setErr("Enter your email address first, then tap this again.");
-    try { await fbAuth.sendPasswordResetEmail(email.trim()); setMsg("Password reset link sent. Check your email."); }
+    if (!email.trim()) return setErr(t("Enter your email address first, then tap this again."));
+    try { await fbAuth.sendPasswordResetEmail(email.trim()); setMsg(t("Password reset link sent. Check your email.")); }
     catch (e) { setErr((e.message || "Could not send reset email.").replace("Firebase: ", "")); }
   };
 
   return (
     <div className="min-h-screen flex items-center justify-center px-4" style={{ background: BRAND.navy }}>
       <div className="w-full" style={{ maxWidth: 420 }}>
+        <div style={{ textAlign: "right", marginBottom: 8 }}><LangSwitch dark /></div>
         <div className="text-center mb-6">
           <div style={{ display: "inline-flex", width: 56, height: 56, background: BRAND.gold, borderRadius: 12, alignItems: "center", justifyContent: "center", fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 700, fontSize: 28, color: BRAND.navy }}>SI</div>
           <h1 style={{ color: "#fff", fontFamily: "'Barlow Condensed', sans-serif", fontSize: 34, fontWeight: 700, letterSpacing: "0.08em", margin: "12px 0 2px" }}>{PRODUCT.toUpperCase()}</h1>
-          <p style={{ color: BRAND.goldBright, fontSize: 13, letterSpacing: "0.08em" }}>{mode === "company" ? "FAST QUOTES AND LEADS WINNER · FREE TRIAL: 7 QUOTES" : "FAST QUOTES AND LEADS WINNER"}</p>
+          <p style={{ color: BRAND.goldBright, fontSize: 13, letterSpacing: "0.08em" }}>{mode === "company" ? t("FAST QUOTES AND LEADS WINNER · FREE TRIAL: 7 QUOTES") : t("FAST QUOTES AND LEADS WINNER")}</p>
         </div>
         <div style={{ background: "#fff", borderRadius: 14, padding: 26 }}>
           {mode === "company" && <React.Fragment>
-            <h2 style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 22, fontWeight: 700, color: BRAND.navy, marginBottom: 4 }}>START YOUR COMPANY ACCOUNT</h2>
-            <p style={{ fontSize: 13, color: BRAND.sub, marginBottom: 14 }}>Photo-to-quote AI, branded PDF quotes with your name and logo, and a lead inbox — set up in two minutes. Free for 14 days or 7 quotes, whichever comes first. No card needed to start.</p>
-            {REF_CODE && <div style={{ background: "#E2F2E9", color: BRAND.green, borderRadius: 8, padding: "9px 12px", fontSize: 13.5, fontWeight: 700, marginBottom: 14 }}>Referred by a friend: you get 25% off your first paid month.</div>}
-            <Field label="Company name"><input style={inputStyle} value={company} onChange={(e) => setCompany(e.target.value)} placeholder="e.g. Lone Star Remodeling LLC" /></Field>
+            <h2 style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 22, fontWeight: 700, color: BRAND.navy, marginBottom: 4 }}>{t("START YOUR COMPANY ACCOUNT")}</h2>
+            <p style={{ fontSize: 13, color: BRAND.sub, marginBottom: 14 }}>{t("Photo-to-quote AI, branded PDF quotes with your name and logo, and a lead inbox — set up in two minutes. Free for 14 days or 7 quotes, whichever comes first. No card needed to start.")}</p>
+            {REF_CODE && <div style={{ background: "#E2F2E9", color: BRAND.green, borderRadius: 8, padding: "9px 12px", fontSize: 13.5, fontWeight: 700, marginBottom: 14 }}>{t("Referred by a friend: you get 25% off your first paid month.")}</div>}
+            <Field label={t("Company name")}><input style={inputStyle} value={company} onChange={(e) => setCompany(e.target.value)} placeholder={t("e.g. Lone Star Remodeling LLC")} /></Field>
             <div className="grid grid-cols-2 gap-x-3">
-              <Field label="Business phone"><input style={inputStyle} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="(281) 000-0000" /></Field>
-              <Field label="City, State"><input style={inputStyle} value={city} onChange={(e) => setCity(e.target.value)} placeholder="Katy, TX" /></Field>
+              <Field label={t("Business phone")}><input style={inputStyle} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="(281) 000-0000" /></Field>
+              <Field label={t("City, State")}><input style={inputStyle} value={city} onChange={(e) => setCity(e.target.value)} placeholder={t("Katy, TX")} /></Field>
             </div>
-            <Field label="Thumbtack leads" hint="You'll connect your Thumbtack account in the next step — it takes about 5 minutes.">
+            <Field label={t("Thumbtack leads")} hint={t("You'll connect your Thumbtack account in the next step — it takes about 5 minutes.")}>
               <select style={inputStyle} value={replyMode} onChange={(e) => setReplyMode(e.target.value)}>
-                <option value="auto">Yes — auto-reply to new leads (fastest)</option>
-                <option value="manual">Yes — let me review each reply first</option>
-                <option value="none">I don't use Thumbtack</option>
+                <option value="auto">{t("Yes — auto-reply to new leads (fastest)")}</option>
+                <option value="manual">{t("Yes — let me review each reply first")}</option>
+                <option value="none">{t("I don't use Thumbtack")}</option>
               </select>
             </Field>
           </React.Fragment>}
-          {(mode === "register" || mode === "company") && <Field label={mode === "company" ? "Your full name" : "Full name"}><input style={inputStyle} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Stephanie Snead" /></Field>}
-          <Field label="Email"><input style={inputStyle} type="email" autoCapitalize="none" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@email.com" /></Field>
-          <Field label="Password" hint={mode === "register" ? "At least 6 characters." : null}>
+          {(mode === "register" || mode === "company") && <Field label={mode === "company" ? "Your full name" : "Full name"}><input style={inputStyle} value={name} onChange={(e) => setName(e.target.value)} placeholder={t("e.g. Stephanie Snead")} /></Field>}
+          <Field label={t("Email")}><input type="email" autoComplete="email" style={inputStyle} type="email" autoCapitalize="none" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t("you@email.com")} /></Field>
+          <Field label={t("Password")} hint={mode === "register" ? "At least 6 characters." : null}>
             <input style={inputStyle} type="password" value={pw} onChange={(e) => setPw(e.target.value)} placeholder="••••••••" />
           </Field>
-          {mode === "register" && <Field label="Team code" hint="Provided by your company's owner."><input style={inputStyle} value={code} onChange={(e) => setCode(e.target.value)} placeholder="ABC-XXXX" /></Field>}
-          {mode === "register" && <div style={{ background: "#FBF3DE", color: BRAND.amber, borderRadius: 8, padding: "10px 12px", fontSize: 12.5, fontWeight: 600, marginBottom: 12 }}>New accounts need the owner's approval before you can build quotes.</div>}
+          {mode === "register" && <Field label={t("Team code")} hint={t("Provided by your company's owner.")}><input style={inputStyle} value={code} onChange={(e) => setCode(e.target.value)} placeholder={t("ABC-XXXX")} /></Field>}
+          {mode === "register" && <div style={{ background: "#FBF3DE", color: BRAND.amber, borderRadius: 8, padding: "10px 12px", fontSize: 12.5, fontWeight: 600, marginBottom: 12 }}>{t("New accounts need the owner's approval before you can build quotes.")}</div>}
           {err && <div style={{ color: BRAND.red, fontSize: 13, fontWeight: 600, marginBottom: 12 }}>{err}</div>}
           {msg && <div style={{ color: BRAND.green, fontSize: 13, fontWeight: 600, marginBottom: 12 }}>{msg}</div>}
-          <Btn kind="gold" onClick={submit} disabled={busy}>{busy ? "Please wait…" : mode === "login" ? "Sign in" : mode === "company" ? "Start free trial" : "Create account"}</Btn>
-          <button onClick={() => { setMode(mode === "login" ? "register" : "login"); setErr(""); setMsg(""); }}
+          <Btn kind="gold" onClick={submit} disabled={busy}>{busy ? t("Please wait…") : mode === "login" ? t("Sign in") : mode === "company" ? t("Start free trial") : t("Create account")}</Btn>
+          {!IS_PLAY_APP && <button onClick={() => { setMode(mode === "login" ? "register" : "login"); setErr(""); setMsg(""); }}
             style={{ display: "block", marginTop: 14, background: "none", border: "none", color: BRAND.navySoft, fontSize: 13, cursor: "pointer", textDecoration: "underline", padding: 0 }}>
-            {mode === "login" ? "New team member? Create your profile" : "Already have an account? Sign in"}
-          </button>
+            {mode === "login" ? t("New team member? Create your profile") : t("Already have an account? Sign in")}
+          </button>}
           {ALLOW_COMPANY_SIGNUP && mode !== "company" && (
             <button onClick={() => { setMode("company"); setErr(""); setMsg(""); }}
-              style={{ display: "block", marginTop: 8, background: "none", border: "none", color: BRAND.sub, fontSize: 12, cursor: "pointer", textDecoration: "underline", padding: 0 }}>
-              Own a contracting business? Start your company's free trial
-            </button>
+              style={{ display: "block", marginTop: 8, background: "none", border: "none", color: BRAND.sub, fontSize: 12, cursor: "pointer", textDecoration: "underline", padding: 0 }}>{t("Own a contracting business? Start your company's free trial")}</button>
           )}
           {mode === "login" && (
-            <button onClick={resetPw} style={{ display: "block", marginTop: 8, background: "none", border: "none", color: BRAND.sub, fontSize: 12, cursor: "pointer", textDecoration: "underline", padding: 0 }}>
-              Forgot your password? Email me a reset link
-            </button>
+            <button onClick={resetPw} style={{ display: "block", marginTop: 8, background: "none", border: "none", color: BRAND.sub, fontSize: 12, cursor: "pointer", textDecoration: "underline", padding: 0 }}>{t("Forgot your password? Email me a reset link")}</button>
           )}
         </div>
       </div>
@@ -1219,10 +1316,10 @@ function Auth({ users, settings, onSaveUsers, onLogin }) {
     setErr("");
     const entry = recovery.trim().toUpperCase();
     if (hasRecoveryKey) {
-      if (entry !== String(settings.recoveryKey).toUpperCase()) return setErr("That recovery key doesn't match.");
+      if (entry !== String(settings.recoveryKey).toUpperCase()) return setErr(t("That recovery key doesn't match."));
       const owner = Object.values(users).find((x) => x.role === "owner");
-      if (!owner) return setErr("No owner account found.");
-      if (pin.length < 4) return setErr("Enter the new PIN you want (at least 4 digits) in the PIN field above.");
+      if (!owner) return setErr(t("No owner account found."));
+      if (pin.length < 4) return setErr(t("Enter the new PIN you want (at least 4 digits) in the PIN field above."));
       const next = Object.assign({}, users);
       next[owner.id] = Object.assign({}, owner, { pinHash: hashPin(pin) });
       await onSaveUsers(next);
@@ -1230,7 +1327,7 @@ function Auth({ users, settings, onSaveUsers, onLogin }) {
       setErr("");
       onLogin(next[owner.id]);
     } else {
-      if (entry !== "RESET-JTPRO") return setErr("Type RESET-JTPRO exactly to erase and start over.");
+      if (entry !== "RESET-JTPRO") return setErr(t("Type RESET-JTPRO exactly to erase and start over."));
       if (!window.confirm("This erases ALL accounts and quotes on this device and starts fresh. Continue?")) return;
       await sSet("jtpq:users", {});
       await sSet("jtpq:quotes", {});
@@ -1245,15 +1342,15 @@ function Auth({ users, settings, onSaveUsers, onLogin }) {
     const uname = username.trim().toLowerCase();
     if (mode === "login") {
       const u = Object.values(users).find((x) => x.username === uname);
-      if (!u || u.pinHash !== hashPin(pin)) return setErr("Username or PIN doesn't match.");
+      if (!u || u.pinHash !== hashPin(pin)) return setErr(t("Username or PIN doesn't match."));
       if (u.active !== true) return setErr(u.declined
-        ? "This account has been turned off. Contact the owner."
-        : "This account is waiting for the owner to approve it.");
+        ? t("This account has been turned off. Contact the owner.")
+        : t("This account is waiting for the owner to approve it."));
       onLogin(u);
     } else {
-      if (!name.trim() || !uname || pin.length < 4) return setErr("Enter your name, a username, and a PIN of at least 4 digits.");
-      if (Object.values(users).some((x) => x.username === uname)) return setErr("That username is taken.");
-      if (!firstUser && settings.requireTeamCode && code.trim().toUpperCase() !== settings.teamCode) return setErr("Invalid team code. Ask the owner for the current code.");
+      if (!name.trim() || !uname || pin.length < 4) return setErr(t("Enter your name, a username, and a PIN of at least 4 digits."));
+      if (Object.values(users).some((x) => x.username === uname)) return setErr(t("That username is taken."));
+      if (!firstUser && settings.requireTeamCode && code.trim().toUpperCase() !== settings.teamCode) return setErr(t("Invalid team code. Ask the owner for the current code."));
       // The first account is the owner and is live immediately. Everyone
       // after that waits for the owner to approve them.
       const u = { id: uid(), name: name.trim(), username: uname, pinHash: hashPin(pin), role: firstUser ? "owner" : "associate", active: !!firstUser, createdAt: new Date().toISOString() };
@@ -1267,32 +1364,31 @@ function Auth({ users, settings, onSaveUsers, onLogin }) {
   return (
     <div className="min-h-screen flex items-center justify-center px-4" style={{ background: BRAND.navy }}>
       <div className="w-full" style={{ maxWidth: 420 }}>
+        <div style={{ textAlign: "right", marginBottom: 8 }}><LangSwitch dark /></div>
         <div className="text-center mb-6">
           <div style={{ display: "inline-flex", width: 56, height: 56, background: BRAND.gold, borderRadius: 12, alignItems: "center", justifyContent: "center", fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 700, fontSize: 28, color: BRAND.navy }}>JT</div>
-          <h1 style={{ color: "#fff", fontFamily: "'Barlow Condensed', sans-serif", fontSize: 34, fontWeight: 700, letterSpacing: "0.08em", margin: "12px 0 2px" }}>JTPROQUOTES</h1>
-          <p style={{ color: BRAND.goldBright, fontSize: 13, letterSpacing: "0.08em" }}>PROFESSIONAL QUOTES · JTPROCONSTRUCTION LLC</p>
+          <h1 style={{ color: "#fff", fontFamily: "'Barlow Condensed', sans-serif", fontSize: 34, fontWeight: 700, letterSpacing: "0.08em", margin: "12px 0 2px" }}>{t("JTPROQUOTES")}</h1>
+          <p style={{ color: BRAND.goldBright, fontSize: 13, letterSpacing: "0.08em" }}>{t("PROFESSIONAL QUOTES · JTPROCONSTRUCTION LLC")}</p>
         </div>
         <div style={{ background: "#fff", borderRadius: 14, padding: 26 }}>
-          {firstUser && <div style={{ background: "#FBF3DE", color: BRAND.amber, padding: "10px 14px", borderRadius: 8, fontSize: 13, fontWeight: 600, marginBottom: 16 }}>First account setup — this account becomes the Owner account.</div>}
-          {mode === "register" && <Field label="Full name"><input style={inputStyle} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Stephanie Snead" /></Field>}
-          <Field label="Username"><input style={inputStyle} value={username} onChange={(e) => setUsername(e.target.value)} placeholder="username" autoCapitalize="none" /></Field>
-          <Field label="PIN" hint="At least 4 digits — you'll use it to sign in."><input style={inputStyle} type="password" inputMode="numeric" value={pin} onChange={(e) => setPin(e.target.value)} placeholder="••••" /></Field>
-          {mode === "register" && !firstUser && settings.requireTeamCode && <Field label="Team code" hint="Provided by the owner. Keeps outsiders from creating accounts."><input style={inputStyle} value={code} onChange={(e) => setCode(e.target.value)} placeholder="JTPRO-XXXX" /></Field>}
+          {firstUser && <div style={{ background: "#FBF3DE", color: BRAND.amber, padding: "10px 14px", borderRadius: 8, fontSize: 13, fontWeight: 600, marginBottom: 16 }}>{t("First account setup — this account becomes the Owner account.")}</div>}
+          {mode === "register" && <Field label={t("Full name")}><input style={inputStyle} value={name} onChange={(e) => setName(e.target.value)} placeholder={t("e.g. Stephanie Snead")} /></Field>}
+          <Field label={t("Username")}><input style={inputStyle} value={username} onChange={(e) => setUsername(e.target.value)} placeholder={t("username")} autoCapitalize="none" /></Field>
+          <Field label={t("PIN")} hint={t("At least 4 digits — you'll use it to sign in.")}><input style={inputStyle} type="password" inputMode="numeric" value={pin} onChange={(e) => setPin(e.target.value)} placeholder="••••" /></Field>
+          {mode === "register" && !firstUser && settings.requireTeamCode && <Field label={t("Team code")} hint={t("Provided by the owner. Keeps outsiders from creating accounts.")}><input style={inputStyle} value={code} onChange={(e) => setCode(e.target.value)} placeholder={t("JTPRO-XXXX")} /></Field>}
           {err && <div style={{ color: BRAND.red, fontSize: 13, fontWeight: 600, marginBottom: 12 }}>{err}</div>}
-          {msgPending && <div style={{ background: "#FBF3DE", color: BRAND.amber, borderRadius: 8, padding: "10px 12px", fontSize: 13, fontWeight: 600, marginBottom: 12 }}>Account created. The owner has to approve it before you can sign in.</div>}
-          <Btn kind="gold" onClick={submit}>{mode === "login" ? "Sign in" : "Create account"}</Btn>
+          {msgPending && <div style={{ background: "#FBF3DE", color: BRAND.amber, borderRadius: 8, padding: "10px 12px", fontSize: 13, fontWeight: 600, marginBottom: 12 }}>{t("Account created. The owner has to approve it before you can sign in.")}</div>}
+          <Btn kind="gold" onClick={submit}>{mode === "login" ? t("Sign in") : t("Create account")}</Btn>
           {!firstUser && (
             <button onClick={() => { setMode(mode === "login" ? "register" : "login"); setErr(""); }}
               style={{ display: "block", marginTop: 14, background: "none", border: "none", color: BRAND.navySoft, fontSize: 13, cursor: "pointer", textDecoration: "underline" }}>
-              {mode === "login" ? "New associate? Create your profile" : "Already have an account? Sign in"}
+              {mode === "login" ? t("New associate? Create your profile") : t("Already have an account? Sign in")}
             </button>
           )}
           {!firstUser && mode === "login" && (
             <div style={{ marginTop: 16, borderTop: `1px solid ${BRAND.line}`, paddingTop: 14 }}>
               {mode2 === "closed" ? (
-                <button onClick={() => setMode2("open")} style={{ background: "none", border: "none", color: BRAND.sub, fontSize: 12, cursor: "pointer", textDecoration: "underline", padding: 0 }}>
-                  Owner: forgot your PIN?
-                </button>
+                <button onClick={() => setMode2("open")} style={{ background: "none", border: "none", color: BRAND.sub, fontSize: 12, cursor: "pointer", textDecoration: "underline", padding: 0 }}>{t("Owner: forgot your PIN?")}</button>
               ) : (
                 <div>
                   <Field
@@ -1303,7 +1399,7 @@ function Auth({ users, settings, onSaveUsers, onLogin }) {
                     <input style={inputStyle} value={recovery} onChange={(e) => setRecovery(e.target.value)} placeholder={hasRecoveryKey ? "Recovery key" : "RESET-JTPRO"} />
                   </Field>
                   <Btn small kind={hasRecoveryKey ? "gold" : "danger"} onClick={doRecover}>
-                    {hasRecoveryKey ? "Reset my PIN and sign in" : "Erase everything and start over"}
+                    {hasRecoveryKey ? t("Reset my PIN and sign in") : t("Erase everything and start over")}
                   </Btn>
                 </div>
               )}
@@ -1337,23 +1433,22 @@ function FollowUps({ quotes, settings, onUpdate, onOpen, who, notify }) {
     try {
       await onUpdate(Object.assign({}, q, { followUps: (q.followUps || []).concat([{ at, by: who, channel }]), followSnooze: "", updatedAt: at,
         history: (q.history || []).concat([{ at, by: who, action: "Follow-up " + ((q.followUps || []).length + 1) + " sent by " + channel }]) }));
-      notify("Follow-up logged for " + (q.clientName || "client"));
-    } catch (e) { notify("Couldn't save that — try again."); }
+      notify(t("Follow-up logged for ") + (q.clientName || t("client")));
+    } catch (e) { notify(t("Couldn't save that — try again.")); }
   };
   const snooze = async (q) => {
-    try { await onUpdate(Object.assign({}, q, { followSnooze: new Date(Date.now() + 2 * DAY_MS).toISOString() })); notify("Okay, I'll remind you again in 2 days."); } catch (e) { notify("Couldn't save that."); }
+    try { await onUpdate(Object.assign({}, q, { followSnooze: new Date(Date.now() + 2 * DAY_MS).toISOString() })); notify(t("Okay, I'll remind you again in 2 days.")); } catch (e) { notify(t("Couldn't save that.")); }
   };
   const stop = async (q) => {
-    try { await onUpdate(Object.assign({}, q, { followStop: true })); notify("No more reminders for this quote."); } catch (e) { notify("Couldn't save that."); }
+    try { await onUpdate(Object.assign({}, q, { followStop: true })); notify(t("No more reminders for this quote.")); } catch (e) { notify(t("Couldn't save that.")); }
   };
   const phoneOf = (q) => String(q.clientPhone || "").replace(/[^\d+]/g, "");
   return (
     <Card style={{ marginBottom: 20, borderLeft: `4px solid ${BRAND.gold}` }}>
       <div className="flex items-center justify-between flex-wrap gap-2" style={{ cursor: "pointer" }} onClick={() => setOpen(!open)}>
-        <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 22, fontWeight: 700, color: BRAND.navy, letterSpacing: "0.03em" }}>
-          FOLLOW-UPS DUE ({due.length})
+        <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 22, fontWeight: 700, color: BRAND.navy, letterSpacing: "0.03em" }}>{t("FOLLOW-UPS DUE (")}{due.length})
         </div>
-        <div style={{ fontSize: 12.5, color: BRAND.sub }}>{open ? "Hide" : "Show"} · quotes sent with no answer yet</div>
+        <div style={{ fontSize: 12.5, color: BRAND.sub }}>{open ? t("Hide") : t("Show")} {t("· quotes sent with no answer yet")}</div>
       </div>
       {open && due.map(({ q, f }) => {
         const total = computeQuote(q, settings).total;
@@ -1362,17 +1457,17 @@ function FollowUps({ quotes, settings, onUpdate, onOpen, who, notify }) {
         const subj = "Your quote from " + COMPANY.name + (q.quoteNo ? " (" + q.quoteNo + ")" : "");
         return (
           <div key={q.id} style={{ borderTop: `1px solid ${BRAND.line}`, marginTop: 10, paddingTop: 10 }}>
-            <div style={{ fontSize: 14 }}><b>{q.clientName || "Client"}</b> · {money(total)} · <span style={{ color: BRAND.sub }}>{q.quoteNo} · sent {f.daysSince} day{f.daysSince === 1 ? "" : "s"} ago · reminder {f.stage} of {FOLLOW_GAPS.length}</span></div>
+            <div style={{ fontSize: 14 }}><b>{q.clientName || t("Client")}</b> · {money(total)} · <span style={{ color: BRAND.sub }}>{q.quoteNo} {t("· sent")} {f.daysSince} {t("day")}{f.daysSince === 1 ? "" : "s"} {t("ago · reminder")} {f.stage} of {FOLLOW_GAPS.length}</span></div>
             <div style={{ fontSize: 13, color: BRAND.sub, margin: "6px 0", fontStyle: "italic" }}>"{msg}"</div>
             <div className="flex gap-2 flex-wrap">
-              {ph ? <a href={"sms:" + ph + "?&body=" + encodeURIComponent(msg)} onClick={() => log(q, "text")} style={{ textDecoration: "none" }}><Btn small kind="gold">Text</Btn></a> : null}
-              {q.clientEmail ? <a href={"mailto:" + q.clientEmail + "?subject=" + encodeURIComponent(subj) + "&body=" + encodeURIComponent(msg)} onClick={() => log(q, "email")} style={{ textDecoration: "none" }}><Btn small kind="gold">Email</Btn></a> : null}
-              {!ph && !q.clientEmail ? <span style={{ fontSize: 12.5, color: BRAND.amber }}>No phone or email on this quote.</span> : null}
-              <Btn small kind="ghost" onClick={() => { try { navigator.clipboard.writeText(msg); notify("Message copied"); } catch (e) { notify("Couldn't copy."); } }}>Copy</Btn>
-              <Btn small kind="ghost" onClick={() => log(q, "phone call")}>I called</Btn>
-              <Btn small kind="ghost" onClick={() => snooze(q)}>Remind in 2 days</Btn>
-              <Btn small kind="ghost" onClick={() => onOpen(q)}>Open quote</Btn>
-              <Btn small kind="ghost" onClick={() => stop(q)}>Stop</Btn>
+              {ph ? <a href={"sms:" + ph + "?&body=" + encodeURIComponent(msg)} onClick={() => log(q, "text")} style={{ textDecoration: "none" }}><Btn small kind="gold">{t("Text")}</Btn></a> : null}
+              {q.clientEmail ? <a href={"mailto:" + q.clientEmail + "?subject=" + encodeURIComponent(subj) + "&body=" + encodeURIComponent(msg)} onClick={() => log(q, "email")} style={{ textDecoration: "none" }}><Btn small kind="gold">{t("Email")}</Btn></a> : null}
+              {!ph && !q.clientEmail ? <span style={{ fontSize: 12.5, color: BRAND.amber }}>{t("No phone or email on this quote.")}</span> : null}
+              <Btn small kind="ghost" onClick={() => { try { navigator.clipboard.writeText(msg); notify(t("Message copied")); } catch (e) { notify(t("Couldn't copy.")); } }}>{t("Copy")}</Btn>
+              <Btn small kind="ghost" onClick={() => log(q, "phone call")}>{t("I called")}</Btn>
+              <Btn small kind="ghost" onClick={() => snooze(q)}>{t("Remind in 2 days")}</Btn>
+              <Btn small kind="ghost" onClick={() => onOpen(q)}>{t("Open quote")}</Btn>
+              <Btn small kind="ghost" onClick={() => stop(q)}>{t("Stop")}</Btn>
             </div>
           </div>
         );
@@ -1388,11 +1483,11 @@ function UpcomingJobs({ quotes, onReceipt }) {
   if (!jobs.length) return null;
   return (
     <Card style={{ marginBottom: 20, borderLeft: `4px solid ${BRAND.green}` }}>
-      <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 22, fontWeight: 700, color: BRAND.navy, letterSpacing: "0.03em" }}>UPCOMING JOBS</div>
+      <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 22, fontWeight: 700, color: BRAND.navy, letterSpacing: "0.03em" }}>{t("UPCOMING JOBS")}</div>
       {jobs.map((q) => (
         <div key={q.id} className="flex justify-between items-center gap-2 flex-wrap" style={{ borderTop: `1px solid ${BRAND.line}`, marginTop: 8, paddingTop: 8, fontSize: 14 }}>
-          <span><b>{fmtDay2(q.schedule.start)}</b>{q.schedule.end && q.schedule.end !== q.schedule.start ? " – " + fmtDay2(q.schedule.end) : ""} · {q.clientName || "Client"} · {q.jobTitle || ""}{q.schedule.crew ? " · " + q.schedule.crew : ""}{q.schedule.start === today ? " · TODAY" : ""}</span>
-          {onReceipt && <Btn small kind="ghost" onClick={() => onReceipt(q)}>Job</Btn>}
+          <span><b>{fmtDay2(q.schedule.start)}</b>{q.schedule.end && q.schedule.end !== q.schedule.start ? " – " + fmtDay2(q.schedule.end) : ""} · {q.clientName || t("Client")} · {q.jobTitle || ""}{q.schedule.crew ? " · " + q.schedule.crew : ""}{q.schedule.start === today ? t(" · TODAY") : ""}</span>
+          {onReceipt && <Btn small kind="ghost" onClick={() => onReceipt(q)}>{t("Job")}</Btn>}
         </div>
       ))}
     </Card>
@@ -1402,6 +1497,9 @@ function UpcomingJobs({ quotes, onReceipt }) {
 function Dashboard({ me, isOwner, isManager, quotes, users, settings, onOpen, onPreview, onNew, onDelete, onReceipt, onUpdate, notify }) {
   const [period, setPeriod] = useState("month");
   const [filter, setFilter] = useState("all");
+  const [search, setSearch] = useState("");
+  const [recoveryVersion, setRecoveryVersion] = useState(0);
+  const recoveries = IS_PLAY_APP ? nativeDrafts(me) : [];
 
   /* Mark an open quote Won or Declined right from the list. Same fields and
      history entries as the Team & review screen. */
@@ -1410,22 +1508,22 @@ function Dashboard({ me, isOwner, isManager, quotes, users, settings, onOpen, on
     const at = new Date().toISOString();
     await onUpdate(Object.assign({}, q, extra, { status, decidedAt: at, decidedBy: who, updatedAt: at, history: (q.history || []).concat([{ at, by: who, action: STATUS[status].label }]) }));
     logActivity(who, label, q.quoteNo);
-    notify("Quote " + q.quoteNo + ": " + STATUS[status].label);
+    notify(t("Quote ") + q.quoteNo + ": " + STATUS[status].label);
   };
   const quickWon = async (q) => {
     const quoted = computeQuote(q, settings).total;
     const raw = window.prompt("Quote " + q.quoteNo + " — " + (q.clientName || "client") + " accepted and signed.\n\nQuoted total: " + money(quoted) + "\n\nEnter the final agreed amount. Leave it as it is if the price didn't change.", String(Math.round(quoted * 100) / 100));
     if (raw === null) return;
     const amount = parseFloat(String(raw).replace(/[^0-9.]/g, ""));
-    if (!isFinite(amount) || amount < 0) { notify("That amount doesn't look right."); return; }
+    if (!isFinite(amount) || amount < 0) { notify(t("That amount doesn't look right.")); return; }
     try { await decide(q, "won", { finalAmount: Math.round(amount * 100) / 100, outcomeNote: "" }, "Marked won" + (amount !== quoted ? " at " + money(amount) : "")); if (onReceipt) onReceipt(q); }
-    catch (e) { notify("Couldn't save that — try again."); }
+    catch (e) { notify(t("Couldn't save that — try again.")); }
   };
   const quickLost = async (q) => {
     const reason = window.prompt("Quote " + q.quoteNo + " — " + (q.clientName || "client") + " declined.\n\nWhy? (e.g. price, timing, went with another contractor)");
     if (reason === null) return;
     try { await decide(q, "lost", { outcomeNote: reason.trim(), finalAmount: null }, "Marked declined" + (reason.trim() ? " — " + reason.trim() : "")); }
-    catch (e) { notify("Couldn't save that — try again."); }
+    catch (e) { notify(t("Couldn't save that — try again.")); }
   };
 
   // Voided quotes never count toward any figure.
@@ -1453,19 +1551,20 @@ function Dashboard({ me, isOwner, isManager, quotes, users, settings, onOpen, on
   const list = quotes
     .filter((q) => inPeriod(q.createdAt, period))
     .filter((q) => filter === "all" || q.status === filter)
+    .filter((q) => !IS_PLAY_APP || !search.trim() || [q.clientName, q.quoteNo, q.jobTitle, q.clientAddress, q.clientPhone].join(" ").toLowerCase().includes(search.trim().toLowerCase()))
     .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 
   return (
     <div>
       <div className="flex items-center justify-between flex-wrap gap-3 mb-5">
         <h2 style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 28, fontWeight: 700, color: BRAND.navy, letterSpacing: "0.03em" }}>
-          {isManager ? "COMPANY OVERVIEW" : "MY QUOTES"}
+          {isManager ? t("COMPANY OVERVIEW") : t("MY QUOTES")}
         </h2>
         <div className="flex gap-2 items-center flex-wrap">
           <select style={Object.assign({}, inputStyle, { width: "auto", padding: "8px 10px" })} value={period} onChange={(e) => setPeriod(e.target.value)}>
-            {PERIODS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+            {PERIODS.map(([k, l]) => <option key={k} value={k}>{t(l)}</option>)}
           </select>
-          <Btn kind="gold" onClick={onNew}>+ New quote</Btn>
+          <Btn kind="gold" onClick={onNew}>{t("+ New quote")}</Btn>
         </div>
       </div>
 
@@ -1477,9 +1576,9 @@ function Dashboard({ me, isOwner, isManager, quotes, users, settings, onOpen, on
           ["Booked revenue", money(totals.booked), "Won — counted when signed"],
         ].map(([l, v, h]) => (
           <Card key={l} style={{ borderTop: `3px solid ${BRAND.gold}` }}>
-            <div style={{ fontSize: 12, textTransform: "uppercase", letterSpacing: "0.08em", color: BRAND.sub, fontWeight: 700 }}>{l}</div>
+            <div style={{ fontSize: 12, textTransform: "uppercase", letterSpacing: "0.08em", color: BRAND.sub, fontWeight: 700 }}>{t(l)}</div>
             <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 30, fontWeight: 700, color: BRAND.navy, marginTop: 4 }}>{v}</div>
-            {h && <div style={{ fontSize: 11, color: BRAND.sub }}>{h}</div>}
+            {h && <div style={{ fontSize: 11, color: BRAND.sub }}>{t(h)}</div>}
           </Card>
         ))}
       </div>
@@ -1487,19 +1586,42 @@ function Dashboard({ me, isOwner, isManager, quotes, users, settings, onOpen, on
       <UpcomingJobs quotes={quotes} onReceipt={isManager ? onReceipt : null} />
       <FollowUps quotes={quotes} settings={settings} onUpdate={onUpdate} onOpen={onOpen} who={me ? me.name : ""} notify={notify} />
 
+      {IS_PLAY_APP && recoveries.length > 0 && <Card style={{ marginBottom: 16, borderLeft: `4px solid ${BRAND.gold}` }}>
+        <h3 style={{ fontSize: 17, fontWeight: 700, color: BRAND.navy }}>{t("EDITS KEPT ON THIS PHONE")}</h3>
+        <p style={{ fontSize: 13, marginBottom: 10 }}>{t("Review and save these edits when connected. They have not been confirmed in the cloud.")}</p>
+        {recoveries.map((backup) => {
+          const current = quotes.find((x) => x.id === backup.quote.id);
+          const matches = nativeRevision(current) === backup.baseRevision;
+          return <div key={backup.quote.id} style={{ padding: "10px 0", borderTop: `1px solid ${BRAND.line}` }}>
+            <strong>{backup.quote.clientName || t("Unnamed client")} · {backup.quote.quoteNo}</strong>
+            <div style={{ fontSize: 12, color: BRAND.sub, marginBottom: 6 }}>{matches ? "Device copy saved " + new Date(backup.at).toLocaleString() : t("The cloud quote has changed. Open it and compare before re-entering these edits.")}</div>
+            <div className="flex gap-2 flex-wrap">
+              {matches && <Btn small kind="gold" onClick={() => onOpen(Object.assign({}, backup.quote, { __mobileBaseRevision: backup.baseRevision }))}>{t("Recover edits")}</Btn>}
+              {!matches && current && <Btn small onClick={() => onOpen(current)}>{t("Open current quote")}</Btn>}
+              <Btn small kind="ghost" onClick={() => { const blob = new Blob([JSON.stringify(backup.quote, null, 2)], { type: "application/json" }); const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = backup.quote.quoteNo + "-recovery.json"; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000); }}>{t("Export device copy")}</Btn>
+              <Btn small kind="ghost" onClick={() => { if (window.confirm("Discard this phone's unsynced copy of " + backup.quote.quoteNo + "?")) { nativeDraftRemove(me, backup.quote.id); setRecoveryVersion(recoveryVersion + 1); } }}>{t("Discard copy")}</Btn>
+            </div>
+          </div>;
+        })}
+      </Card>}
+      {IS_PLAY_APP && <div className="flex gap-2 items-center mb-3">
+        <input aria-label={t("Search quotes")} type="search" style={inputStyle} placeholder={t("Search client, quote, job or address")} value={search} onChange={(e) => setSearch(e.target.value)} />
+        {search && <Btn small kind="ghost" onClick={() => setSearch("")}>{t("Clear")}</Btn>}
+      </div>}
+      {IS_PLAY_APP && search.trim() && <p role="status" style={{ fontSize: 13, color: BRAND.sub, marginBottom: 10 }}>{list.length} {t("matching quote")}{list.length === 1 ? "" : "s"} in {PERIODS.find(([key]) => key === period)[1].toLowerCase()}{t(". Change the period to search older quotes.")}</p>}
       <div className="flex gap-2 mb-3 flex-wrap">
         {["all"].concat(Object.keys(STATUS)).map((k) => (
           <button key={k} onClick={() => setFilter(k)}
             style={{ background: filter === k ? BRAND.navy : "#fff", color: filter === k ? "#fff" : BRAND.sub, border: `1px solid ${BRAND.line}`, padding: "5px 12px", borderRadius: 99, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
-            {k === "all" ? "All" : STATUS[k].label}
+            {k === "all" ? t("All") : STATUS[k].label}
           </button>
         ))}
       </div>
 
       {list.length === 0 ? (
         <Card style={{ textAlign: "center", padding: 40 }}>
-          <div style={{ fontSize: 15, color: BRAND.sub }}>No quotes here yet. Create your first one — it takes about two minutes.</div>
-          <div className="mt-4"><Btn kind="gold" onClick={onNew}>Create a quote</Btn></div>
+          <div style={{ fontSize: 15, color: BRAND.sub }}>{IS_PLAY_APP && (search.trim() || filter !== "all") ? t("No matching quotes. Try another search, status or period.") : t("No quotes here yet. Create your first one — it takes about two minutes.")}</div>
+          <div className="mt-4"><Btn kind="gold" onClick={onNew}>{t("Create a quote")}</Btn></div>
         </Card>
       ) : (
         <div className="flex flex-col gap-2">
@@ -1509,15 +1631,15 @@ function Dashboard({ me, isOwner, isManager, quotes, users, settings, onOpen, on
               <Card key={q.id} style={isVoid(q) ? { padding: 14, opacity: 0.6, background: "#FAF9F6" } : { padding: 14 }}>
                 <div className="flex items-center justify-between flex-wrap gap-2">
                   <div style={{ minWidth: 200 }}>
-                    <div style={{ fontWeight: 700, fontSize: 15, textDecoration: isVoid(q) ? "line-through" : "none" }}>{q.quoteNo} · {q.clientName || "Unnamed client"}</div>
+                    <div style={{ fontWeight: 700, fontSize: 15, textDecoration: isVoid(q) ? "line-through" : "none" }}>{q.quoteNo} · {q.clientName || t("Unnamed client")}</div>
                     <div style={{ fontSize: 13, color: BRAND.sub }}>{q.jobTitle || q.category} · {fmtDate(q.createdAt)}{isManager && users[q.createdBy] ? ` · by ${users[q.createdBy].name}` : ""}</div>
-                    {q.fromInbox && <div style={{ fontSize: 11.5, color: BRAND.gold, marginTop: 3, fontWeight: 700, letterSpacing: "0.04em" }}>FROM A LEAD EMAIL{q.leadSource ? " · " + String(q.leadSource).toUpperCase() : ""} — {q.aiDrafted ? "AI-drafted, review & send reply" : "needs pricing"}</div>}
-                    {!q.fromInbox && q.aiDrafted && q.status === "draft" && <div style={{ fontSize: 11.5, color: BRAND.gold, marginTop: 3, fontWeight: 700, letterSpacing: "0.04em" }}>AI-DRAFTED{q.aiDraft ? " · " + String(q.aiDraft.confidence).toUpperCase() + " CONFIDENCE" : ""}</div>}
-                    {q.reviewNote && q.status === "changes" && <div style={{ fontSize: 12, color: BRAND.red, marginTop: 3 }}>Owner note: {q.reviewNote}</div>}
-                    {isVoid(q) && <div style={{ fontSize: 12, color: "#7A6A55", marginTop: 3, fontWeight: 600 }}>Voided{q.voidedBy ? " by " + q.voidedBy : ""}{q.voidReason ? " — " + q.voidReason : ""} · does not count toward any total</div>}
+                    {q.fromInbox && <div style={{ fontSize: 11.5, color: BRAND.gold, marginTop: 3, fontWeight: 700, letterSpacing: "0.04em" }}>{t("FROM A LEAD EMAIL")}{q.leadSource ? " · " + String(q.leadSource).toUpperCase() : ""} — {q.aiDrafted ? t("AI-drafted, review & send reply") : t("needs pricing")}</div>}
+                    {!q.fromInbox && q.aiDrafted && q.status === "draft" && <div style={{ fontSize: 11.5, color: BRAND.gold, marginTop: 3, fontWeight: 700, letterSpacing: "0.04em" }}>{t("AI-DRAFTED")}{q.aiDraft ? " · " + String(q.aiDraft.confidence).toUpperCase() + " CONFIDENCE" : ""}</div>}
+                    {q.reviewNote && q.status === "changes" && <div style={{ fontSize: 12, color: BRAND.red, marginTop: 3 }}>{t("Owner note:")} {q.reviewNote}</div>}
+                    {isVoid(q) && <div style={{ fontSize: 12, color: "#7A6A55", marginTop: 3, fontWeight: 600 }}>{t("Voided")}{q.voidedBy ? " by " + q.voidedBy : ""}{q.voidReason ? " — " + q.voidReason : ""} {t("· does not count toward any total")}</div>}
                     {isDecided(q) && !isVoid(q) && (
                       <div style={{ fontSize: 12, color: BRAND.sub, marginTop: 3 }}>
-                        {q.status === "won" ? "Won" : "Declined"} {fmtDate(decidedDate(q))}{q.decidedBy ? " · recorded by " + q.decidedBy : ""}
+                        {q.status === "won" ? t("Won") : t("Declined")} {fmtDate(decidedDate(q))}{q.decidedBy ? " · recorded by " + q.decidedBy : ""}
                         {q.status === "won" && typeof q.finalAmount === "number" && q.finalAmount !== c.total
                           ? " · agreed at " + money(q.finalAmount) + " (quoted " + money(c.total) + ")" : ""}
                         {q.outcomeNote ? " — " + q.outcomeNote : ""}
@@ -1527,12 +1649,12 @@ function Dashboard({ me, isOwner, isManager, quotes, users, settings, onOpen, on
                   <div className="flex items-center gap-3 flex-wrap">
                     <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 22, fontWeight: 700, color: BRAND.navy, textDecoration: isVoid(q) ? "line-through" : "none" }}>{money(q.status === "won" ? wonValue(q, settings) : c.total)}</div>
                     <Badge status={q.status} />
-                    <Btn small kind="ghost" onClick={() => onPreview(q)}>Preview</Btn>
-                    {q.status === "won" && isManager && onReceipt && <Btn small kind="gold" onClick={() => onReceipt(q)}>{paymentsOf(q).length ? "Receipts" : "Receipt"}</Btn>}
-                    {isManager && onUpdate && ["approved", "sent", "negotiating"].includes(q.status) && <Btn small kind="gold" onClick={() => quickWon(q)}>Won</Btn>}
-                    {isManager && onUpdate && ["approved", "sent", "negotiating"].includes(q.status) && <Btn small kind="ghost" onClick={() => quickLost(q)}>Declined</Btn>}
-                    {(q.createdBy === me.id || isManager) && !isVoid(q) && <Btn small kind="ghost" onClick={() => onOpen(q)}>Open</Btn>}
-                    {isOwner && onDelete && <Btn small kind="danger" onClick={() => onDelete(q)}>Delete</Btn>}
+                    <Btn small kind="ghost" onClick={() => onPreview(q)}>{t("Preview")}</Btn>
+                    {q.status === "won" && isManager && onReceipt && <Btn small kind="gold" onClick={() => onReceipt(q)}>{paymentsOf(q).length ? t("Receipts") : t("Receipt")}</Btn>}
+                    {isManager && onUpdate && ["approved", "sent", "negotiating"].includes(q.status) && <Btn small kind="gold" onClick={() => quickWon(q)}>{t("Won")}</Btn>}
+                    {isManager && onUpdate && ["approved", "sent", "negotiating"].includes(q.status) && <Btn small kind="ghost" onClick={() => quickLost(q)}>{t("Declined")}</Btn>}
+                    {(q.createdBy === me.id || isManager) && !isVoid(q) && <Btn small kind="ghost" onClick={() => onOpen(q)}>{t("Open")}</Btn>}
+                    {isOwner && onDelete && <Btn small kind="danger" onClick={() => onDelete(q)}>{t("Delete")}</Btn>}
                   </div>
                 </div>
               </Card>
@@ -1669,7 +1791,7 @@ function loadHtml2pdf() {
   if (!html2pdfLoading) {
     html2pdfLoading = new Promise((resolve, reject) => {
       const sc = document.createElement("script");
-      sc.src = "https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js";
+      sc.src = IS_PLAY_APP ? "./vendor/html2pdf.bundle.min.js" : "https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js";
       sc.onload = () => resolve(window.html2pdf);
       sc.onerror = () => { html2pdfLoading = null; reject(new Error("Couldn't load the PDF maker. Check your connection.")); };
       document.head.appendChild(sc);
@@ -1678,13 +1800,23 @@ function loadHtml2pdf() {
   return html2pdfLoading;
 }
 
+async function nativePdfDocument(element) {
+  if (!IS_PLAY_APP || !window.SIQ_PDF_IMAGE) return element;
+  const clone = element.cloneNode(true);
+  await Promise.all(Array.from(clone.querySelectorAll("img")).map(async (image) => {
+    const source = image.getAttribute("src") || "";
+    if (source.startsWith("/api/img?u=")) image.src = await window.SIQ_PDF_IMAGE(source);
+  }));
+  return clone;
+}
+
 const attSrc = (a) => (a && (a.url || a.thumb)) || "";
 const findingPhoto = (f, quote) => (f && f.photoUrl) || (f && f.attId ? attSrc(((quote && quote.attachments) || []).find((x) => x.id === f.attId)) : "");
 
 const PRIORITY = {
-  urgent: { label: "Urgent", color: BRAND.red, bg: "#F9E5E3" },
-  recommended: { label: "Recommended", color: BRAND.amber, bg: "#FBF3DE" },
-  cosmetic: { label: "Cosmetic", color: BRAND.sub, bg: "#ECEEF1" },
+  urgent: { label: t("Urgent"), color: BRAND.red, bg: "#F9E5E3" },
+  recommended: { label: t("Recommended"), color: BRAND.amber, bg: "#FBF3DE" },
+  cosmetic: { label: t("Cosmetic"), color: BRAND.sub, bg: "#ECEEF1" },
 };
 const SOURCE_COLOR = { "customer stated": BRAND.green, "estimated from photo": BRAND.amber, "assumed": BRAND.red };
 
@@ -1710,7 +1842,7 @@ function hereNow() {
     const t = setTimeout(() => resolve(null), 7000);
     try {
       navigator.geolocation.getCurrentPosition(
-        (pos) => { clearTimeout(t); resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude, label: "your location" }); },
+        (pos) => { clearTimeout(t); resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude, label: t("your location") }); },
         () => { clearTimeout(t); resolve(null); },
         { enableHighAccuracy: false, timeout: 6500, maximumAge: 10 * 60 * 1000 }
       );
@@ -1741,14 +1873,13 @@ function StartFrom() {
   const [v, setV] = useState(getStartFrom());
   const [edit, setEdit] = useState(false);
   if (!edit) return (
-    <div style={{ fontSize: 12, color: BRAND.sub, marginTop: 6 }}>
-      Drive time from {v ? <b>{v}</b> : "your phone's location"} · <a href="#" onClick={(e) => { e.preventDefault(); setEdit(true); }} style={{ color: BRAND.navySoft, fontWeight: 600 }}>change</a>
+    <div style={{ fontSize: 12, color: BRAND.sub, marginTop: 6 }}>{t("Drive time from")} {v ? <b>{v}</b> : t("your phone's location")} · <a href="#" onClick={(e) => { e.preventDefault(); setEdit(true); }} style={{ color: BRAND.navySoft, fontWeight: 600 }}>{t("change")}</a>
     </div>
   );
   return (
     <div style={{ display: "flex", gap: 6, marginTop: 6, alignItems: "center", flexWrap: "wrap" }}>
-      <input style={Object.assign({}, inputStyle, { flex: "1 1 180px", padding: "6px 10px", fontSize: 13 })} value={v} onChange={(e) => setV(e.target.value)} placeholder="Leave blank to use your location" />
-      <Btn small kind="ghost" onClick={() => { setStartFrom(v.trim()); setEdit(false); }}>Save</Btn>
+      <input style={Object.assign({}, inputStyle, { flex: "1 1 180px", padding: "6px 10px", fontSize: 13 })} value={v} onChange={(e) => setV(e.target.value)} placeholder={t("Leave blank to use your location")} />
+      <Btn small kind="ghost" onClick={() => { setStartFrom(v.trim()); setEdit(false); }}>{t("Save")}</Btn>
     </div>
   );
 }
@@ -1767,37 +1898,37 @@ function PropertyPanel({ q, locked, onProperty }) {
     setBusy(false);
   };
   if (!q.clientAddress || q.clientAddress.trim().length < 6) {
-    return p ? null : <div style={{ fontSize: 12, color: BRAND.sub, marginTop: -4 }}>Add the job address to look up the property — roof size, drive time, flood zone.</div>;
+    return p ? null : <div style={{ fontSize: 12, color: BRAND.sub, marginTop: -4 }}>{t("Add the job address to look up the property — roof size, drive time, flood zone.")}</div>;
   }
   const row = (label, value) => value ? <div style={{ display: "flex", gap: 8, fontSize: 13, padding: "3px 0" }}><span style={{ color: BRAND.sub, minWidth: 92 }}>{label}</span><span style={{ color: BRAND.ink, fontWeight: 600 }}>{value}</span></div> : null;
   return (
     <div style={{ border: "1px solid " + BRAND.line, borderRadius: 10, padding: 12, background: "#FBFAF6", marginTop: 4 }}>
       <div className="flex items-center justify-between flex-wrap gap-2">
-        <div style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: "0.06em", color: BRAND.sub, fontWeight: 700 }}>📍 Property {p && !stale ? "· " + (p.precise ? "found" : "approximate") : ""}</div>
-        {!locked && <Btn small kind="ghost" disabled={busy} onClick={run}>{busy ? "Looking up…" : p ? (stale ? "Address changed — look up again" : (pics ? "Refresh" : "Show pictures")) : "Look up property"}</Btn>}
+        <div style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: "0.06em", color: BRAND.sub, fontWeight: 700 }}>{t("📍 Property")} {p && !stale ? "· " + (p.precise ? "found" : "approximate") : ""}</div>
+        {!locked && <Btn small kind="ghost" disabled={busy} onClick={run}>{busy ? t("Looking up…") : p ? (stale ? t("Address changed — look up again") : (pics ? t("Refresh") : t("Show pictures"))) : t("Look up property")}</Btn>}
       </div>
       {err && <div style={{ color: BRAND.red, fontSize: 12.5, marginTop: 6 }}>{err}</div>}
       {p && (
         <div style={{ marginTop: 8, opacity: stale ? 0.55 : 1 }}>
-          {row("Address", p.address)}
-          {p.drive && row("Drive", "~" + p.drive.minutes + " min · " + p.drive.miles + " mi from " + p.drive.from)}
-          {p.roof && row("Roof", p.roof.sqft.toLocaleString() + " sq ft · " + p.roof.squares + " squares · " + p.roof.faces + " faces · pitch " + p.roof.pitch + (p.roof.steep ? " (steep)" : ""))}
-          {p.roof && p.roof.footprintSqft > 0 && row("Footprint", "~" + p.roof.footprintSqft.toLocaleString() + " sq ft" + (p.roof.imageryDate ? " · imagery " + p.roof.imageryDate : ""))}
-          {p.parcel && row("Lot", (p.parcel.use ? p.parcel.use + " · " : "") + (p.parcel.lotSqft ? p.parcel.lotSqft.toLocaleString() + " sq ft" : "") + (p.parcel.acres ? " (" + p.parcel.acres.toFixed(2) + " ac)" : ""))}
-          {p.flood && row("Flood zone", p.flood.zone + (p.flood.highRisk ? " — high risk (check permit rules)" : ""))}
-          {!p.roof && p.precise && <div style={{ fontSize: 12, color: BRAND.sub }}>No satellite roof data for this address.</div>}
+          {row(t("Address"), p.address)}
+          {p.drive && row(t("Drive"), "~" + p.drive.minutes + t(" min · ") + p.drive.miles + t(" mi from ") + p.drive.from)}
+          {p.roof && row(t("Roof"), p.roof.sqft.toLocaleString() + " sq ft · " + p.roof.squares + t(" squares · ") + p.roof.faces + t(" faces · pitch ") + p.roof.pitch + (p.roof.steep ? t(" (steep)") : ""))}
+          {p.roof && p.roof.footprintSqft > 0 && row(t("Footprint"), "~" + p.roof.footprintSqft.toLocaleString() + " sq ft" + (p.roof.imageryDate ? t(" · imagery ") + p.roof.imageryDate : ""))}
+          {p.parcel && row(t("Lot"), (p.parcel.use ? p.parcel.use + " · " : "") + (p.parcel.lotSqft ? p.parcel.lotSqft.toLocaleString() + " sq ft" : "") + (p.parcel.acres ? " (" + p.parcel.acres.toFixed(2) + " ac)" : ""))}
+          {p.flood && row(t("Flood zone"), p.flood.zone + (p.flood.highRisk ? t(" — high risk (check permit rules)") : ""))}
+          {!p.roof && p.precise && <div style={{ fontSize: 12, color: BRAND.sub }}>{t("No satellite roof data for this address.")}</div>}
           {pics && (pics.streetView || pics.satellite) && (
             <div className="grid grid-cols-2 gap-2" style={{ marginTop: 8 }}>
-              {pics.streetView && <figure style={{ margin: 0 }}><img src={pics.streetView} alt="Street View" style={{ width: "100%", borderRadius: 8, display: "block" }} /><figcaption style={{ fontSize: 11, color: BRAND.sub }}>Street View{pics.streetViewDate ? " · " + pics.streetViewDate : ""}</figcaption></figure>}
-              {pics.satellite && <figure style={{ margin: 0 }}><img src={pics.satellite} alt="Satellite" style={{ width: "100%", borderRadius: 8, display: "block" }} /><figcaption style={{ fontSize: 11, color: BRAND.sub }}>Satellite</figcaption></figure>}
+              {pics.streetView && <figure style={{ margin: 0 }}><img src={pics.streetView} alt={t("Street View")} style={{ width: "100%", borderRadius: 8, display: "block" }} /><figcaption style={{ fontSize: 11, color: BRAND.sub }}>{t("Street View")}{pics.streetViewDate ? " · " + pics.streetViewDate : ""}</figcaption></figure>}
+              {pics.satellite && <figure style={{ margin: 0 }}><img src={pics.satellite} alt={t("Satellite")} style={{ width: "100%", borderRadius: 8, display: "block" }} /><figcaption style={{ fontSize: 11, color: BRAND.sub }}>{t("Satellite")}</figcaption></figure>}
             </div>
           )}
           <div style={{ display: "flex", gap: 12, marginTop: 6, fontSize: 12.5 }}>
-            <a href={p.mapUrl} target="_blank" rel="noopener" style={{ color: BRAND.navySoft, fontWeight: 600 }}>Open in Google Maps</a>
-            {p.parcel && p.parcel.link && <a href={p.parcel.link} target="_blank" rel="noopener" style={{ color: BRAND.navySoft, fontWeight: 600 }}>County record</a>}
+            <a href={p.mapUrl} target="_blank" rel="noopener" style={{ color: BRAND.navySoft, fontWeight: 600 }}>{t("Open in Google Maps")}</a>
+            {p.parcel && p.parcel.link && <a href={p.parcel.link} target="_blank" rel="noopener" style={{ color: BRAND.navySoft, fontWeight: 600 }}>{t("County record")}</a>}
           </div>
           <StartFrom />
-          <div style={{ fontSize: 11, color: BRAND.sub, marginTop: 4 }}>The AI uses these when drafting. Satellite measurements are estimates — confirm on site.</div>
+          <div style={{ fontSize: 11, color: BRAND.sub, marginTop: 4 }}>{t("The AI uses these when drafting. Satellite measurements are estimates — confirm on site.")}</div>
         </div>
       )}
     </div>
@@ -1838,13 +1969,13 @@ function AiAssistant({ me, q, settings, disabled, onApplyDraft, onApplyLead, onS
     const picked = Array.from(fileList || []).filter((f) => f && ((f.type && f.type.indexOf("image/") === 0) || /\.(jpe?g|png|webp|gif|heic)$/i.test(f.name || "")));
     if (!picked.length) return;
     const room = MAX_PHOTOS - photos.length;
-    if (room <= 0) return setErr(MAX_PHOTOS + " photos is the limit. Remove one first.");
+    if (room <= 0) return setErr(MAX_PHOTOS + t(" photos is the limit. Remove one first."));
     try {
       const shrunk = [];
       for (const f of picked.slice(0, room)) shrunk.push(await shrinkImage(f, 1280));
       setPhotos((p) => p.concat(shrunk));
-      if (picked.length > room) setErr("Only the first " + room + " were added — " + MAX_PHOTOS + " is the limit.");
-    } catch (e) { setErr(e.message || "Couldn't read that image."); }
+      if (picked.length > room) setErr(t("Only the first ") + room + t(" were added — ") + MAX_PHOTOS + t(" is the limit."));
+    } catch (e) { setErr(e.message || t("Couldn't read that image.")); }
   };
 
   const onPaste = (e) => {
@@ -1889,7 +2020,7 @@ function AiAssistant({ me, q, settings, disabled, onApplyDraft, onApplyLead, onS
 
   const runDraft = async () => {
     setErr(""); setDraft(null); setFound(null);
-    if (!text.trim() && !photos.length && !context()) return setErr("Add at least one photo or describe the job first.");
+    if (!text.trim() && !photos.length && !context()) return setErr(t("Add at least one photo or describe the job first."));
     autoRef.current = true;
     setBusy("draft");
     holdScreen();
@@ -1949,7 +2080,7 @@ function AiAssistant({ me, q, settings, disabled, onApplyDraft, onApplyLead, onS
         if (x && x.status === "done" && x.draft) {
           setDraft((cur) => cur || x.draft); setBusy((b) => (b === "draft" || b === "waiting" ? null : b)); releaseScreen(); stop = true;
         } else if (x && x.status === "error") {
-          setErr(x.error || "The AI draft failed. Try again."); setBusy(null); releaseScreen(); stop = true;
+          setErr(x.error || t("The AI draft failed. Try again.")); setBusy(null); releaseScreen(); stop = true;
         } else if (!x && !resent && job.body && Date.now() - started > 20000) {
           /* The request never reached the server (the phone locked while it
              was still uploading) — send it again now we're back. */
@@ -1991,7 +2122,7 @@ function AiAssistant({ me, q, settings, disabled, onApplyDraft, onApplyLead, onS
   /* The cheap path: just lift the client's details out of a lead screenshot. */
   const runRead = async () => {
     setErr("");
-    if (!text.trim() && !photos.length) return setErr("Add the lead screenshot or paste its text first.");
+    if (!text.trim() && !photos.length) return setErr(t("Add the lead screenshot or paste its text first."));
     setBusy("read");
     try {
       const idToken = await token();
@@ -2004,7 +2135,7 @@ function AiAssistant({ me, q, settings, disabled, onApplyDraft, onApplyLead, onS
       onApplyLead(data.fields, false, photos);
       logActivity(me.name, "Read a lead from a screenshot", q.quoteNo);
       reset();
-    } catch (e) { setErr(e.message || "That didn't work. Try again."); }
+    } catch (e) { setErr(e.message || t("That didn't work. Try again.")); }
     setBusy(null);
   };
 
@@ -2028,7 +2159,7 @@ function AiAssistant({ me, q, settings, disabled, onApplyDraft, onApplyLead, onS
       if (j && j.id) jobApi({ jobId: j.id, applied: true }).catch(warn("mark applied"));
       reset();
     }
-    catch (e) { setErr(e.message || "Couldn't apply the draft."); }
+    catch (e) { setErr(e.message || t("Couldn't apply the draft.")); }
     setBusy(null);
   };
 
@@ -2063,53 +2194,51 @@ function AiAssistant({ me, q, settings, disabled, onApplyDraft, onApplyLead, onS
       {!open && found ? (
         <div className="flex items-center justify-between flex-wrap gap-2">
           <div style={{ flex: "1 1 240px" }}>
-            <div style={{ fontWeight: 700, color: BRAND.green, fontSize: 15 }}>✅ Your AI draft is ready</div>
-            <div style={{ fontSize: 12.5, color: BRAND.sub, marginTop: 2 }}>{found.draft.jobTitle || found.draft.category} — it finished while you were away.</div>
+            <div style={{ fontWeight: 700, color: BRAND.green, fontSize: 15 }}>{t("✅ Your AI draft is ready")}</div>
+            <div style={{ fontSize: 12.5, color: BRAND.sub, marginTop: 2 }}>{found.draft.jobTitle || found.draft.category} {t("— it finished while you were away.")}</div>
           </div>
-          <Btn small kind="gold" disabled={disabled} onClick={() => { setOpen(true); setJob({ id: found.id, attIds: found.attIds || [] }); setDraft(found.draft); setFound(null); }}>Review draft</Btn>
+          <Btn small kind="gold" disabled={disabled} onClick={() => { setOpen(true); setJob({ id: found.id, attIds: found.attIds || [] }); setDraft(found.draft); setFound(null); }}>{t("Review draft")}</Btn>
         </div>
       ) : !open ? (
         <div className="flex items-center justify-between flex-wrap gap-2">
           <div style={{ flex: "1 1 260px" }}>
-            <div style={{ fontWeight: 700, color: BRAND.navy, fontSize: 15 }}>AI quote from photos or a lead</div>
-            <div style={{ fontSize: 12.5, color: BRAND.sub, marginTop: 2 }}>Snap the job site or upload photos, paste the customer's Thumbtack message, and get the work detected, scoped and priced as a draft — with the questions to ask and a reply ready to send.</div>
+            <div style={{ fontWeight: 700, color: BRAND.navy, fontSize: 15 }}>{t("AI quote from photos or a lead")}</div>
+            <div style={{ fontSize: 12.5, color: BRAND.sub, marginTop: 2 }}>{t("Snap the job site or upload photos, paste the customer's Thumbtack message, and get the work detected, scoped and priced as a draft — with the questions to ask and a reply ready to send.")}</div>
           </div>
-          <Btn small kind="gold" onClick={() => setOpen(true)} disabled={disabled}>Start</Btn>
+          <Btn small kind="gold" onClick={() => setOpen(true)} disabled={disabled}>{t("Start")}</Btn>
         </div>
       ) : (
         <div onPaste={onPaste} onDrop={onDrop} onDragOver={(e) => e.preventDefault()}>
           <div className="flex items-center justify-between mb-3">
-            <div style={{ fontWeight: 700, color: BRAND.navy, fontSize: 15 }}>AI quote assistant</div>
+            <div style={{ fontWeight: 700, color: BRAND.navy, fontSize: 15 }}>{t("AI quote assistant")}</div>
             <button onClick={reset} disabled={!!busy}
-              style={{ background: "none", border: "none", color: BRAND.sub, fontSize: 13, cursor: "pointer", textDecoration: "underline" }}>Close</button>
+              style={{ background: "none", border: "none", color: BRAND.sub, fontSize: 13, cursor: "pointer", textDecoration: "underline" }}>{t("Close")}</button>
           </div>
 
           {!draft && (
             <div>
-              <div style={label}>Job photos · lead screenshots ({photos.length}/{MAX_PHOTOS})</div>
+              <div style={label}>{t("Job photos · lead screenshots (")}{photos.length}/{MAX_PHOTOS})</div>
               <div className="flex gap-2 flex-wrap items-center mb-2">
                 {photos.map((s, i) => (
                   <div key={i} style={{ position: "relative" }}>
                     <img src={s.dataUrl} alt={"Photo " + (i + 1)} style={{ width: 72, height: 72, objectFit: "cover", borderRadius: 6, border: `1px solid ${BRAND.line}` }} />
                     <span style={{ position: "absolute", left: 3, bottom: 3, background: "rgba(11,31,58,0.8)", color: "#fff", fontSize: 10, fontWeight: 700, borderRadius: 4, padding: "0 4px" }}>{i + 1}</span>
-                    <button onClick={() => setPhotos(photos.filter((_, j) => j !== i))} aria-label="Remove photo"
+                    <button onClick={() => setPhotos(photos.filter((_, j) => j !== i))} aria-label={t("Remove photo")}
                       style={{ position: "absolute", top: -6, right: -6, width: 22, height: 22, borderRadius: 99, border: "none", background: BRAND.red, color: "#fff", fontSize: 13, cursor: "pointer", fontWeight: 700 }}>×</button>
                   </div>
                 ))}
               </div>
               <div className="flex gap-2 flex-wrap mb-2">
-                <Btn small kind="primary" onClick={() => camRef.current && camRef.current.click()} disabled={photos.length >= MAX_PHOTOS || !!busy}>📷 Take photo</Btn>
-                <Btn small kind="ghost" onClick={() => fileRef.current && fileRef.current.click()} disabled={photos.length >= MAX_PHOTOS || !!busy}>Upload photos</Btn>
+                <Btn small kind="primary" onClick={() => camRef.current && camRef.current.click()} disabled={photos.length >= MAX_PHOTOS || !!busy}>{t("📷 Take photo")}</Btn>
+                <Btn small kind="ghost" onClick={() => fileRef.current && fileRef.current.click()} disabled={photos.length >= MAX_PHOTOS || !!busy}>{t("Upload photos")}</Btn>
                 <input ref={camRef} type="file" accept="image/*" capture="environment" style={{ display: "none" }}
                   onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
                 <input ref={fileRef} type="file" accept="image/*" multiple style={{ display: "none" }}
                   onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
               </div>
-              <div style={{ fontSize: 11.5, color: BRAND.sub, marginBottom: 12 }}>
-                Wide shots for context, close-ups of the damage. Something of known size in frame (a door, an outlet, a tape measure) makes sizes far more accurate. You can also paste or drag images here.
-              </div>
+              <div style={{ fontSize: 11.5, color: BRAND.sub, marginBottom: 12 }}>{t("Wide shots for context, close-ups of the damage. Something of known size in frame (a door, an outlet, a tape measure) makes sizes far more accurate. You can also paste or drag images here.")}</div>
 
-              <Field label="Customer's message and your notes" hint="Paste the Thumbtack request, and add anything you know — measurements, the finish they want, access, timing.">
+              <Field label={t("Customer's message and your notes")} hint={t("Paste the Thumbtack request, and add anything you know — measurements, the finish they want, access, timing.")}>
                 <textarea style={Object.assign({}, inputStyle, { minHeight: 100, resize: "vertical" })} value={text}
                   onChange={(e) => setText(e.target.value)} placeholder={"e.g. Thumbtack: \"Need the hallway ceiling fixed after a roof leak, about 10x4 ft stain…\"\nMy notes: roof already repaired, attic insulation wet."} />
               </Field>
@@ -2117,16 +2246,15 @@ function AiAssistant({ me, q, settings, disabled, onApplyDraft, onApplyLead, onS
               {err && <div style={{ color: BRAND.red, fontSize: 13, fontWeight: 600, marginBottom: 10 }}>{err}</div>}
               {busy === "waiting" ? (
                 <div style={{ background: BRAND.navy, color: "#fff", borderRadius: 8, padding: "12px 14px", fontSize: 13.5 }}>
-                  <strong style={{ color: BRAND.goldBright }}>Still drafting on our server…</strong> It keeps going even if your screen turns off or you switch apps. The draft will appear here as soon as it's ready, and you'll get a phone alert if alerts are on.
-                </div>
+                  <strong style={{ color: BRAND.goldBright }}>{t("Still drafting on our server…")}</strong> {t("It keeps going even if your screen turns off or you switch apps. The draft will appear here as soon as it's ready, and you'll get a phone alert if alerts are on.")}</div>
               ) : busy === "draft" ? (
                 <div style={{ background: BRAND.navy, color: "#fff", borderRadius: 8, padding: "12px 14px", fontSize: 13.5 }}>
-                  <strong style={{ color: BRAND.goldBright }}>Drafting…</strong> <span style={{ opacity: 0.85 }}>(safe to lock your phone — it finishes on our server)</span> {secs < 8 ? "Looking at the photos" : secs < 20 ? "Identifying the work and sizing it" : secs < 40 ? "Writing the scope and pricing materials" : "Almost there — detailed jobs take up to a minute or two"} · {secs}s
+                  <strong style={{ color: BRAND.goldBright }}>{t("Drafting…")}</strong> <span style={{ opacity: 0.85 }}>{t("(safe to lock your phone — it finishes on our server)")}</span> {secs < 8 ? t("Looking at the photos") : secs < 20 ? t("Identifying the work and sizing it") : secs < 40 ? t("Writing the scope and pricing materials") : t("Almost there — detailed jobs take up to a minute or two")} · {secs}s
                 </div>
               ) : (
                 <div className="flex gap-2 flex-wrap items-center">
-                  <Btn kind="gold" onClick={runDraft} disabled={!!busy}>Detect work & draft quote</Btn>
-                  <Btn small kind="ghost" onClick={runRead} disabled={!!busy}>{busy === "read" ? "Reading…" : "Just fill client details"}</Btn>
+                  <Btn kind="gold" onClick={runDraft} disabled={!!busy}>{t("Detect work & draft quote")}</Btn>
+                  <Btn small kind="ghost" onClick={runRead} disabled={!!busy}>{busy === "read" ? t("Reading…") : t("Just fill client details")}</Btn>
                 </div>
               )}
             </div>
@@ -2138,23 +2266,23 @@ function AiAssistant({ me, q, settings, disabled, onApplyDraft, onApplyLead, onS
                 <div className="flex justify-between items-baseline flex-wrap gap-2">
                   <div>
                     <div style={{ fontWeight: 700, color: BRAND.navy, fontSize: 16 }}>{draft.jobTitle || draft.category}</div>
-                    <div style={{ fontSize: 12.5, color: BRAND.sub }}>{draft.category} · crew of {draft.labor.crew} · {draft.labor.days} day{draft.labor.days === 1 ? "" : "s"} · {draft.materials.length} material lines</div>
+                    <div style={{ fontSize: 12.5, color: BRAND.sub }}>{draft.category} {t("· crew of")} {draft.labor.crew} · {draft.labor.days} {t("day")}{draft.labor.days === 1 ? "" : "s"} · {draft.materials.length} {t("material lines")}</div>
                   </div>
                   <div style={{ textAlign: "right" }}>
                     <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 28, fontWeight: 700, color: BRAND.navy }}>{money(winTotal)}</div>
-                    {mk && <div style={{ fontSize: 11.5, color: BRAND.green, fontWeight: 700 }}>Market {money(mk.low).replace(".00", "")}–{money(mk.high).replace(".00", "")}{win ? " · " + win.marginPct + "% margin" : ""}</div>}
-                    <div style={{ fontSize: 11.5, color: BRAND.sub }}>Reply says "starts at just {priceFrom(winTotal, draft.confidence)}"</div>
+                    {mk && <div style={{ fontSize: 11.5, color: BRAND.green, fontWeight: 700 }}>{t("Market")} {money(mk.low).replace(".00", "")}–{money(mk.high).replace(".00", "")}{win ? " · " + win.marginPct + "% margin" : ""}</div>}
+                    <div style={{ fontSize: 11.5, color: BRAND.sub }}>{t("Reply says \"starts at just")} {priceFrom(winTotal, draft.confidence)}"</div>
                   </div>
                 </div>
                 <div style={{ fontSize: 12.5, marginTop: 8, fontWeight: 600, color: draft.confidence === "high" ? BRAND.green : draft.confidence === "medium" ? BRAND.amber : BRAND.red }}>
-                  {draft.confidence.toUpperCase()} CONFIDENCE — {draft.confidenceReason}{draft.needsSiteVisit ? " · Site visit recommended before a firm price." : ""}
+                  {draft.confidence.toUpperCase()} {t("CONFIDENCE —")} {draft.confidenceReason}{draft.needsSiteVisit ? t(" · Site visit recommended before a firm price.") : ""}
                 </div>
                 {draft.projectSummary && <div style={{ fontSize: 13, marginTop: 8, color: BRAND.ink }}>{draft.projectSummary}</div>}
               </div>
 
               {draft.findings.length > 0 && (
                 <div style={box}>
-                  <div style={label}>What it found ({draft.findings.length})</div>
+                  <div style={label}>{t("What it found (")}{draft.findings.length})</div>
                   {draft.findings.map((f, i) => (
                     <div key={i} className="flex gap-2 items-start" style={{ marginBottom: 8 }}>
                       {f.photo > 0 && photos[f.photo - 1]
@@ -2172,20 +2300,20 @@ function AiAssistant({ me, q, settings, disabled, onApplyDraft, onApplyLead, onS
               )}
 
               <div style={box}>
-                <div style={label}>Scope of work — {draft.scope.filter((x) => x.on).length} steps included, {draft.scope.filter((x) => !x.on).length} standard steps left unticked</div>
+                <div style={label}>{t("Scope of work —")} {draft.scope.filter((x) => x.on).length} {t("steps included,")} {draft.scope.filter((x) => !x.on).length} {t("standard steps left unticked")}</div>
                 {draft.scope.map((x, i) => (
                   <div key={i} className="flex gap-2 items-start" style={{ fontSize: 13, lineHeight: 1.5, marginBottom: 3, opacity: x.on ? 1 : 0.5 }}>
                     <span style={{ flexShrink: 0, width: 16, color: x.on ? BRAND.green : BRAND.sub, fontWeight: 700 }}>{x.on ? "✓" : "–"}</span>
-                    <span style={{ textDecoration: x.on ? "none" : "line-through" }}>{x.text}{!x.standard && x.on ? <span style={{ fontSize: 10.5, color: BRAND.gold, fontWeight: 700, marginLeft: 6 }}>JOB-SPECIFIC</span> : null}</span>
+                    <span style={{ textDecoration: x.on ? "none" : "line-through" }}>{x.text}{!x.standard && x.on ? <span style={{ fontSize: 10.5, color: BRAND.gold, fontWeight: 700, marginLeft: 6 }}>{t("JOB-SPECIFIC")}</span> : null}</span>
                   </div>
                 ))}
               </div>
 
               <div style={box}>
-                <div style={label}>Labor</div>
-                <div style={{ fontSize: 13 }}>{draft.labor.crew} × {draft.labor.days} day{draft.labor.days === 1 ? "" : "s"} × {draft.labor.hoursPerDay} hrs × {money(q.laborRate)} = <strong>{money(preview.labor)}</strong></div>
+                <div style={label}>{t("Labor")}</div>
+                <div style={{ fontSize: 13 }}>{draft.labor.crew} × {draft.labor.days} {t("day")}{draft.labor.days === 1 ? "" : "s"} × {draft.labor.hoursPerDay} {t("hrs ×")} {money(q.laborRate)} = <strong>{money(preview.labor)}</strong></div>
                 {draft.labor.basis && <div style={{ fontSize: 12, color: BRAND.sub, marginTop: 2 }}>{draft.labor.basis}</div>}
-                <div style={Object.assign({}, label, { marginTop: 10 })}>Materials at cost{isLaborOnly(q) ? " — labor-only quote: listed for the client, not in the price" : ""}</div>
+                <div style={Object.assign({}, label, { marginTop: 10 })}>{t("Materials at cost")}{isLaborOnly(q) ? t(" — labor-only quote: listed for the client, not in the price") : ""}</div>
                 <div style={{ overflowX: "auto" }}>
                   <table style={{ width: "100%", fontSize: 12.5, borderCollapse: "collapse" }}>
                     <tbody>
@@ -2200,35 +2328,34 @@ function AiAssistant({ me, q, settings, disabled, onApplyDraft, onApplyLead, onS
                     </tbody>
                   </table>
                 </div>
-                <div style={{ fontSize: 12, color: BRAND.sub, marginTop: 6 }}>
-                  Materials {money(preview.materials)} + overhead {money(preview.overhead)} + your {q.marginPct}% margin = <strong style={{ color: BRAND.navy }}>{money(preview.total)}</strong>
+                <div style={{ fontSize: 12, color: BRAND.sub, marginTop: 6 }}>{t("Materials")} {money(preview.materials)} {t("+ overhead")} {money(preview.overhead)} {t("+ your")} {q.marginPct}{t("% margin =")} <strong style={{ color: BRAND.navy }}>{money(preview.total)}</strong>
                 </div>
               </div>
 
               {draft.measurements.length > 0 && (
                 <div style={box}>
-                  <div style={label}>Sizes the price rests on</div>
+                  <div style={label}>{t("Sizes the price rests on")}</div>
                   {draft.measurements.map((m, i) => (
                     <div key={i} style={{ fontSize: 12.5, marginBottom: 3 }}>
                       {m.what}: <strong>{m.value}</strong> <span style={{ fontSize: 10.5, fontWeight: 700, color: SOURCE_COLOR[m.source] }}>· {m.source}</span>
                     </div>
                   ))}
                   {draft.measurements.some((m) => m.source !== "customer stated") && (
-                    <div style={{ fontSize: 11.5, color: BRAND.amber, marginTop: 5, fontWeight: 600 }}>Sizes not from the customer are estimates. Fine for a first reply — verify with a tape before this quote is approved.</div>
+                    <div style={{ fontSize: 11.5, color: BRAND.amber, marginTop: 5, fontWeight: 600 }}>{t("Sizes not from the customer are estimates. Fine for a first reply — verify with a tape before this quote is approved.")}</div>
                   )}
                 </div>
               )}
 
               {draft.questions.length > 0 && (
                 <div style={box}>
-                  <div style={label}>Still need from the client</div>
+                  <div style={label}>{t("Still need from the client")}</div>
                   <ol style={{ fontSize: 13, paddingLeft: 20, margin: 0 }}>{draft.questions.map((x, i) => <li key={i}>{x}</li>)}</ol>
                 </div>
               )}
 
               {(draft.risks || draft.assumptions.length > 0) && (
                 <div style={Object.assign({}, box, { background: "#FBF3DE", borderColor: "#EAD9A8" })}>
-                  <div style={label}>Internal — assumptions & risks</div>
+                  <div style={label}>{t("Internal — assumptions & risks")}</div>
                   {draft.assumptions.length > 0 && <ul style={{ fontSize: 12.5, paddingLeft: 18, margin: 0 }}>{draft.assumptions.map((x, i) => <li key={i} style={{ listStyle: "disc" }}>{x}</li>)}</ul>}
                   {draft.risks && <div style={{ fontSize: 12.5, marginTop: 6, color: BRAND.red, fontWeight: 600 }}>{draft.risks}</div>}
                 </div>
@@ -2236,19 +2363,17 @@ function AiAssistant({ me, q, settings, disabled, onApplyDraft, onApplyLead, onS
 
               {draft.replyTemplate && (
                 <div style={box}>
-                  <div style={label}>First reply to the customer (saved on the quote)</div>
+                  <div style={label}>{t("First reply to the customer (saved on the quote)")}</div>
                   <div style={{ fontSize: 13, whiteSpace: "pre-wrap", color: BRAND.ink }}>{renderReply(draft.replyTemplate, winTotal, draft.confidence, isLaborOnly(q), draft.market)}</div>
                 </div>
               )}
 
               {err && <div style={{ color: BRAND.red, fontSize: 13, fontWeight: 600, marginBottom: 10 }}>{err}</div>}
               <div className="flex gap-2 flex-wrap">
-                <Btn kind="gold" onClick={apply} disabled={!!busy}>{busy === "apply" ? "Applying…" : "Use this draft"}</Btn>
-                <Btn kind="ghost" onClick={() => setDraft(null)} disabled={!!busy}>Adjust photos / notes</Btn>
+                <Btn kind="gold" onClick={apply} disabled={!!busy}>{busy === "apply" ? t("Applying…") : t("Use this draft")}</Btn>
+                <Btn kind="ghost" onClick={() => setDraft(null)} disabled={!!busy}>{t("Adjust photos / notes")}</Btn>
               </div>
-              <div style={{ fontSize: 11.5, color: BRAND.sub, marginTop: 8 }}>
-                Applying fills the quote and opens the client-ready preview. Everything stays editable, and it still goes through approval.
-              </div>
+              <div style={{ fontSize: 11.5, color: BRAND.sub, marginTop: 8 }}>{t("Applying fills the quote and opens the client-ready preview. Everything stays editable, and it still goes through approval.")}</div>
             </div>
           )}
         </div>
@@ -2258,23 +2383,53 @@ function AiAssistant({ me, q, settings, disabled, onApplyDraft, onApplyLead, onS
 }
 
 /* ================= QUOTE FORM ================= */
-function QuoteForm({ me, isOwner, isManager, settings, notify, existing, onSave, onAutosave, onPreview, onCancel }) {
-  const [q, setQ] = useState(existing || {
+function QuoteForm({ me, isOwner, isManager, settings, notify, existing, onSave, onAutosave: persistAutosave, onPreview, onCancel }) {
+  const [q, setQ] = useState(() => { const initial = existing || {
     id: uid(),
     quoteNo: "Q-" + new Date().getFullYear() + "-" + Math.floor(1000 + Math.random() * 9000),
     createdBy: me.id, createdAt: new Date().toISOString(), status: "draft",
     clientName: "", clientPhone: "", clientEmail: "", clientAddress: "",
     category: CATEGORIES[0], jobTitle: "", description: "",
-    scopeItems: buildScope(CATEGORIES[0]), scopeSource: CATEGORIES[0], scopeEdited: false,
-    exclusions: buildExclusions(),
+    lang: LANG, scopeItems: L10N(buildScope(CATEGORIES[0]), LANG), scopeSource: CATEGORIES[0], scopeEdited: false,
+    exclusions: L10N(buildExclusions(), LANG),
     // No days yet: a blank quote shows $0 until the work is entered or drafted.
     crew: 2, days: 0, hoursPerDay: 8, laborRate: settings.laborRate,
     pricingMode: "labor",
     preparedBy: { id: me.id, name: me.name || "", email: me.email || "" },
     items: [], overheadPct: settings.overheadPct, marginPct: settings.targetMargin,
     discountPct: 0, notes: "", history: [{ at: new Date().toISOString(), by: me.name, action: "Created" }],
-  });
-  const [dirty, setDirty] = useState(false);
+  }; const clean = Object.assign({}, initial); delete clean.__mobileBaseRevision; return clean; });
+  const [dirty, setDirty] = useState(!!(IS_PLAY_APP && existing && Object.prototype.hasOwnProperty.call(existing, "__mobileBaseRevision")));
+  const [saveState, setSaveState] = useState("");
+  const [saveError, setSaveError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const qRef = useRef(q); qRef.current = q;
+  const baseRevision = useRef(existing && Object.prototype.hasOwnProperty.call(existing, "__mobileBaseRevision") ? existing.__mobileBaseRevision : nativeRevision(existing));
+  const saveQueue = useRef(Promise.resolve());
+  const onAutosave = (draft) => {
+    if (!IS_PLAY_APP) return persistAutosave(draft);
+    const work = saveQueue.current.catch(() => {}).then(async () => {
+      if (navigator.onLine === false) throw new Error("You're offline. Reconnect, then retry saving your edits.");
+      const errors = nativeQuoteErrors(draft, settings, false).filter((x) => x !== "Enter the client's name.");
+      if (errors.length) throw new Error(errors.join(" "));
+      setSaveState(t("Saving to cloud…"));
+      await persistAutosave(draft, { expectedRevision: baseRevision.current });
+      baseRevision.current = nativeRevision(draft);
+      if (nativeDraftContent(qRef.current) === nativeDraftContent(draft)) { nativeDraftRemove(me, q.id); setSaveState(t("Saved to cloud")); setSaveError(""); }
+      else nativeDraftStore(me, qRef.current, baseRevision.current);
+    }).catch((e) => {
+      const kept = nativeDraftStore(me, qRef.current, baseRevision.current);
+      setSaveState(kept ? t("Edits kept on this phone") : t("Edits are not saved"));
+      setSaveError(e.message || "Could not save. Reconnect and retry.");
+    });
+    saveQueue.current = work;
+    return work;
+  };
+  useEffect(() => {
+    if (!IS_PLAY_APP || !dirty) return;
+    const kept = nativeDraftStore(me, q, baseRevision.current);
+    setSaveState(kept ? t("Edits kept on this phone") : t("Device storage is full. Keep this screen open until saved."));
+  }, [q, dirty]);
   const [loggedStart, setLoggedStart] = useState(false);
   /* Autosave runs 1.2 s after typing stops. Submitting, approving, sending
      back or voiding stops it first, so an old draft can never land on top. */
@@ -2301,7 +2456,7 @@ function QuoteForm({ me, isOwner, isManager, settings, notify, existing, onSave,
   const editScope = (id, text) => { setDirty(true); setScope(scopeItems.map((s) => (s.id === id ? Object.assign({}, s, { text }) : s))); };
   const rmScope = (id) => { setDirty(true); setScope(scopeItems.filter((s) => s.id !== id)); };
   const addScope = () => { setDirty(true); setScope(scopeItems.concat([{ id: uid(), text: "", on: true }])); };
-  const loadScope = () => { setDirty(true); setQ((p) => Object.assign({}, p, { scopeItems: buildScope(p.category, p), scopeSource: p.category, scopeEdited: false })); };
+  const loadScope = () => { setDirty(true); setQ((p) => Object.assign({}, p, { scopeItems: L10N(buildScope(p.category, p), p.lang), scopeSource: p.category, scopeEdited: false })); };
   const toggleExcl = (id) => { setDirty(true); setQ((p) => Object.assign({}, p, { exclusions: exclusions.map((s) => (s.id === id ? Object.assign({}, s, { on: !s.on }) : s)) })); };
 
   const changeCategory = (cat) => {
@@ -2315,7 +2470,7 @@ function QuoteForm({ me, isOwner, isManager, settings, notify, existing, onSave,
         Object.assign(next, HOLIDAY_LABOR[next.holidayStories + "-" + next.holidayCoverage]);
         if (!p.jobTitle) next.jobTitle = holidayTitle(next.holidayStories, next.holidayCoverage);
       }
-      if (fresh) Object.assign(next, { scopeItems: buildScope(cat, next), scopeSource: cat, scopeEdited: false });
+      if (fresh) Object.assign(next, { scopeItems: L10N(buildScope(cat, next), next.lang), scopeSource: cat, scopeEdited: false });
       if (SERVICE_EXCLUSIONS[cat] || SERVICE_EXCLUSIONS[p.category]) next.exclusions = exclusionsFor(cat, p.exclusions);
       return next;
     });
@@ -2331,7 +2486,7 @@ function QuoteForm({ me, isOwner, isManager, settings, notify, existing, onSave,
       const st = next.holidayStories || "1", cov = next.holidayCoverage || "all";
       Object.assign(next, HOLIDAY_LABOR[st + "-" + cov]);
       if (!p.jobTitle || p.jobTitle === holidayTitle(p.holidayStories || "1", p.holidayCoverage || "all")) next.jobTitle = holidayTitle(st, cov);
-      if (!p.scopeEdited) Object.assign(next, { scopeItems: buildScope("Holiday Lighting", next), scopeSource: "Holiday Lighting", scopeEdited: false });
+      if (!p.scopeEdited) Object.assign(next, { scopeItems: L10N(buildScope("Holiday Lighting", next), next.lang), scopeSource: "Holiday Lighting", scopeEdited: false });
       return next;
     });
   };
@@ -2345,9 +2500,9 @@ function QuoteForm({ me, isOwner, isManager, settings, notify, existing, onSave,
   const [matBusy, setMatBusy] = useState(false);
   const [matNote, setMatNote] = useState("");
   const detectMaterials = async () => {
-    if (!CLOUD || !fbAuth || !fbAuth.currentUser) return notify("Sign in again to list materials.");
+    if (!CLOUD || !fbAuth || !fbAuth.currentUser) return notify(t("Sign in again to list materials."));
     const scope = (q.scopeItems || []).filter((x) => x.on && String(x.text || "").trim()).map((x) => x.text);
-    if (!q.jobTitle && !q.description && !scope.length) { setMatNote("Add a job title, description or scope first — or use the AI assistant — so there's something to list materials for."); return; }
+    if (!q.jobTitle && !q.description && !scope.length) { setMatNote(t("Add a job title, description or scope first — or use the AI assistant — so there's something to list materials for.")); return; }
     setMatBusy(true); setMatNote("");
     try {
       const p = q.property;
@@ -2372,10 +2527,10 @@ function QuoteForm({ me, isOwner, isManager, settings, notify, existing, onSave,
       setDirty(true);
       setQ((prev) => Object.assign({}, prev, { items: (prev.items || []).filter((it) => String(it.desc || "").trim()).concat(found) }));
       setMatNote(found.length
-        ? (existing.length ? "Added " + found.length + " missing item" + (found.length === 1 ? "" : "s") + "." : "Listed " + found.length + " items.") + (data.basis ? " " + data.basis : "") + " Check quantities and prices before sending."
-        : "Nothing missing — the list already covers this scope.");
+        ? (existing.length ? t("Added ") + found.length + t(" missing item") + (found.length === 1 ? "" : "s") + "." : t("Listed ") + found.length + t(" items.")) + (data.basis ? " " + data.basis : "") + t(" Check quantities and prices before sending.")
+        : t("Nothing missing — the list already covers this scope."));
       logActivity(me.name, "Listed materials with AI (" + found.length + " items)", q.quoteNo);
-    } catch (e) { setMatNote(e.message || "Couldn't list the materials."); }
+    } catch (e) { setMatNote(e.message || t("Couldn't list the materials.")); }
     setMatBusy(false);
   };
   const changePricing = (mode) => {
@@ -2383,10 +2538,30 @@ function QuoteForm({ me, isOwner, isManager, settings, notify, existing, onSave,
     if (mode === "turnkey" && !locked) detectMaterials();
   };
 
+  const commitQuote = async (next, opts) => {
+    if (!IS_PLAY_APP) return onSave(next, opts);
+    setSaving(true); setSaveError("");
+    try {
+      await saveQueue.current;
+      if (navigator.onLine === false) throw new Error("You're offline. Reconnect and retry saving.");
+      await onSave(next, Object.assign({}, opts, { expectedRevision: baseRevision.current }));
+      nativeDraftRemove(me, q.id);
+      return true;
+    } catch (e) {
+      const kept = nativeDraftStore(me, q, baseRevision.current);
+      setSaveError(e.message || "Could not save. Reconnect and retry.");
+      setSaveState(kept ? t("Edits kept on this phone") : t("Edits are not saved. Keep this screen open."));
+      return false;
+    } finally { setSaving(false); }
+  };
+
   const save = async (submit, opts) => {
-    if (!q.clientName.trim()) return alert("Enter the client's name.");
+    if (IS_PLAY_APP) {
+      const errors = nativeQuoteErrors(q, settings, submit);
+      if (errors.length) { setSaveError(errors.join(" ")); document.getElementById("siq-save-status")?.focus(); return; }
+    } else if (!q.clientName.trim()) return alert(t("Enter the client's name."));
     stopAutosave();
-    if (submit && !(Number(q.days) > 0) && !(q.items || []).length) return alert("Add the days on site (or materials) before submitting — the quote is still $0.");
+    if (submit && !(Number(q.days) > 0) && !(q.items || []).length) return alert(t("Add the days on site (or materials) before submitting — the quote is still $0."));
     const next = Object.assign({}, q, { updatedAt: new Date().toISOString() });
     if (submit) {
       next.status = isManager ? "approved" : "pending";
@@ -2396,7 +2571,7 @@ function QuoteForm({ me, isOwner, isManager, settings, notify, existing, onSave,
       next.history = (q.history || []).concat([{ at: new Date().toISOString(), by: me.name, action: "Saved draft" }]);
       logActivity(me.name, "Saved draft", q.quoteNo);
     }
-    await onSave(next, opts);
+    await commitQuote(next, opts);
     // Who gets told (and how) is decided in upsertQuote, for every save path.
   };
 
@@ -2405,11 +2580,11 @@ function QuoteForm({ me, isOwner, isManager, settings, notify, existing, onSave,
   const canReview = isManager && existing && q.createdBy !== me.id
     && ["pending", "changes", "draft"].includes(q.status);
 
-  const sendBack = () => {
+  const sendBack = async () => {
     stopAutosave();
     const note = window.prompt("What should they change?\n(e.g. Margin too thin — raise to 22%)", q.reviewNote || "");
     if (note === null) { autosavePaused.current = false; return; }
-    onSave(Object.assign({}, q, {
+    await commitQuote(Object.assign({}, q, {
       status: "changes",
       reviewNote: note.trim(),
       updatedAt: new Date().toISOString(),
@@ -2418,12 +2593,12 @@ function QuoteForm({ me, isOwner, isManager, settings, notify, existing, onSave,
     logActivity(me.name, "Requested changes on quote", q.quoteNo);
   };
 
-  const voidThis = () => {
+  const voidThis = async () => {
     stopAutosave();
     if (!window.confirm("Void quote " + q.quoteNo + "?\n\nVoiding is permanent. The quote is frozen for good — it can't be edited, printed, or brought back, and it stops counting toward any total.")) { autosavePaused.current = false; return; }
     const reason = window.prompt("Why is this quote being voided?\n(e.g. duplicate, client cancelled, priced in error)");
     if (reason === null) return;
-    onSave(Object.assign({}, q, {
+    await commitQuote(Object.assign({}, q, {
       status: "void", voidReason: reason.trim(), voidedAt: new Date().toISOString(),
       voidedBy: me.name, prevStatus: q.status,
       history: (q.history || []).concat([{ at: new Date().toISOString(), by: me.name, action: "Voided" + (reason.trim() ? " — " + reason.trim() : "") }]),
@@ -2435,9 +2610,9 @@ function QuoteForm({ me, isOwner, isManager, settings, notify, existing, onSave,
     <div>
       <div style={{ fontSize: 12, textTransform: "uppercase", letterSpacing: "0.08em", color: BRAND.sub, fontWeight: 700, marginBottom: 6, fontFamily: "'Barlow Condensed', sans-serif" }}>{label}</div>
       <div className="flex items-center gap-2">
-        <button onClick={() => onChange(Math.max(min, value - 1))} disabled={locked} style={{ width: 36, height: 36, borderRadius: 8, border: `1.5px solid ${BRAND.line}`, background: "#fff", fontSize: 18, cursor: "pointer", color: BRAND.navy }}>−</button>
+        <button aria-label={"Decrease " + label.toLowerCase()} onClick={() => onChange(Math.max(min, value - 1))} disabled={locked} style={{ width: 36, height: 36, borderRadius: 8, border: `1.5px solid ${BRAND.line}`, background: "#fff", fontSize: 18, cursor: "pointer", color: BRAND.navy }}>−</button>
         <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 26, fontWeight: 700, color: BRAND.navy, minWidth: 44, textAlign: "center" }}>{value}<span style={{ fontSize: 13, color: BRAND.sub, fontWeight: 500 }}> {unit}</span></div>
-        <button onClick={() => onChange(value + 1)} disabled={locked} style={{ width: 36, height: 36, borderRadius: 8, border: `1.5px solid ${BRAND.gold}`, background: BRAND.gold, fontSize: 18, cursor: "pointer", color: BRAND.navy, fontWeight: 700 }}>+</button>
+        <button aria-label={"Increase " + label.toLowerCase()} onClick={() => onChange(value + 1)} disabled={locked} style={{ width: 36, height: 36, borderRadius: 8, border: `1.5px solid ${BRAND.gold}`, background: BRAND.gold, fontSize: 18, cursor: "pointer", color: BRAND.navy, fontWeight: 700 }}>+</button>
       </div>
     </div>
   );
@@ -2464,7 +2639,7 @@ function QuoteForm({ me, isOwner, isManager, settings, notify, existing, onSave,
       // Changing the category swaps in that trade's scope template.
       if (f.category && (overwrite || p.category === CATEGORIES[0]) && f.category !== p.category) {
         next.category = f.category;
-        if (!p.scopeEdited) { next.scopeItems = buildScope(f.category); next.scopeSource = f.category; }
+        if (!p.scopeEdited) { next.scopeItems = L10N(buildScope(f.category), next.lang); next.scopeSource = f.category; }
       }
       const suggestions = (f.scopeSuggestions || []).map((t) => ({ id: uid(), text: t, on: false, fromLead: true }));
       if (suggestions.length) next.scopeItems = (next.scopeItems || []).concat(suggestions);
@@ -2480,7 +2655,7 @@ function QuoteForm({ me, isOwner, isManager, settings, notify, existing, onSave,
       next.leadReadAt = new Date().toISOString();
       return next;
     });
-    notify("Form filled from the lead — check every field before submitting.");
+    notify(t("Form filled from the lead — check every field before submitting."));
   };
 
   /* Photos and lead screenshots live with the quote — the record of what the
@@ -2590,7 +2765,7 @@ function QuoteForm({ me, isOwner, isManager, settings, notify, existing, onSave,
     if (!locked) onAutosave(next);
     if (!reuse) uploadInBackground(shots || [], atts);
     try { window.scrollTo({ top: 0, behavior: "smooth" }); } catch {}
-    notify("AI draft applied — here's the client-ready quote.");
+    notify(t("AI draft applied — here's the client-ready quote."));
     setTimeout(() => onPreview(next), 250);
   };
 
@@ -2606,7 +2781,7 @@ function QuoteForm({ me, isOwner, isManager, settings, notify, existing, onSave,
   const canSendReply = !isVoid(q) && (isManager || releasable);
   const replyText = renderReply(q.replyTemplate, c.total, (q.aiDraft && q.aiDraft.confidence) || "medium", isLaborOnly(q), q.aiDraft && q.aiDraft.market);
   const copyReply = async () => {
-    try { await navigator.clipboard.writeText(replyText); notify("Reply copied — paste it into Thumbtack."); }
+    try { await navigator.clipboard.writeText(replyText); notify(t("Reply copied — paste it into Thumbtack.")); }
     catch { window.prompt("Copy the reply:", replyText); }
     logActivity(me.name, "Copied the client reply", q.quoteNo);
   };
@@ -2625,13 +2800,18 @@ function QuoteForm({ me, isOwner, isManager, settings, notify, existing, onSave,
 
   return (
     <div className="grid md-grid-cols-3 gap-5">
+      {IS_PLAY_APP && <div id="siq-save-status" tabIndex={-1} role={saveError ? "alert" : "status"} className="siq-save-status md-col-span-3" style={{ gridColumn: "1 / -1", padding: 12, background: saveError ? "#F9E5E3" : "#fff", borderRadius: 8 }}>
+        <strong>{saving ? t("Saving…") : saveState || t("New edits will be backed up on this phone")}</strong>
+        {saveError && <p style={{ marginTop: 5 }}>{saveError}</p>}
+        {!locked && saveError && <Btn small kind="ghost" disabled={saving} onClick={() => onAutosave(Object.assign({}, q, { updatedAt: new Date().toISOString() }))}>{t("Retry cloud save")}</Btn>}
+      </div>}
       <div className="md-col-span-2 flex flex-col gap-5">
         <Card>
-          <h3 style={h3Style}>1 · CLIENT</h3>
+          <h3 style={h3Style}>{t("1 · CLIENT")}</h3>
           <AiAssistant me={me} q={q} settings={settings} disabled={locked} onApplyDraft={applyDraft} onApplyLead={applyLead} onStartJob={startJob} onProperty={(p) => set("property", p)} notify={notify} />
           {attachments.length > 0 && (
             <div style={{ marginBottom: 14 }}>
-              <div style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: "0.06em", color: BRAND.sub, fontWeight: 700, marginBottom: 6 }}>Photos & screenshots on file ({attachments.length})</div>
+              <div style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: "0.06em", color: BRAND.sub, fontWeight: 700, marginBottom: 6 }}>{t("Photos & screenshots on file (")}{attachments.length})</div>
               <div className="flex gap-2 flex-wrap">
                 {attachments.map((a, i) => (
                   <div key={i} style={{ textAlign: "center" }}>
@@ -2640,91 +2820,87 @@ function QuoteForm({ me, isOwner, isManager, settings, notify, existing, onSave,
                     </a>
                     {!locked && (
                       <label style={{ display: "block", fontSize: 10.5, color: a.show ? BRAND.navy : BRAND.sub, fontWeight: 700, cursor: "pointer", marginTop: 2 }}>
-                        <input type="checkbox" checked={!!a.show} onChange={() => togglePhoto(i)} style={{ marginRight: 3, verticalAlign: "middle" }} />On quote
-                      </label>
+                        <input type="checkbox" checked={!!a.show} onChange={() => togglePhoto(i)} style={{ marginRight: 3, verticalAlign: "middle" }} />{t("On quote")}</label>
                     )}
                   </div>
                 ))}
               </div>
-              <div style={{ fontSize: 11.5, color: BRAND.sub, marginTop: 4 }}>Ticked photos print on the client's quote as a photo reference. Screenshots of the lead stay internal.</div>
+              <div style={{ fontSize: 11.5, color: BRAND.sub, marginTop: 4 }}>{t("Ticked photos print on the client's quote as a photo reference. Screenshots of the lead stay internal.")}</div>
             </div>
           )}
           <div className="grid md-grid-cols-2 gap-x-4">
-            <Field label="Client name"><input style={inputStyle} disabled={locked} value={q.clientName} onChange={(e) => set("clientName", e.target.value)} placeholder="Full name" /></Field>
-            <Field label="Phone"><input style={inputStyle} disabled={locked} value={q.clientPhone} onChange={(e) => set("clientPhone", e.target.value)} placeholder="(832) 000-0000" /></Field>
-            <Field label="Email"><input style={inputStyle} disabled={locked} value={q.clientEmail} onChange={(e) => set("clientEmail", e.target.value)} placeholder="client@email.com" /></Field>
-            <Field label="Job address"><input style={inputStyle} disabled={locked} value={q.clientAddress} onChange={(e) => set("clientAddress", e.target.value)} placeholder="Street, City, TX" /></Field>
+            <Field label={t("Client name")}><input style={inputStyle} disabled={locked} value={q.clientName} onChange={(e) => set("clientName", e.target.value)} placeholder={t("Full name")} /></Field>
+            <Field label={t("Phone")}><input type="tel" autoComplete="tel" style={inputStyle} disabled={locked} value={q.clientPhone} onChange={(e) => set("clientPhone", e.target.value)} placeholder="(832) 000-0000" /></Field>
+            <Field label={t("Email")}><input style={inputStyle} disabled={locked} value={q.clientEmail} onChange={(e) => set("clientEmail", e.target.value)} placeholder={t("client@email.com")} /></Field>
+            <Field label={t("Job address")}><input style={inputStyle} disabled={locked} value={q.clientAddress} onChange={(e) => set("clientAddress", e.target.value)} placeholder={t("Street, City, TX")} /></Field>
           </div>
           <PropertyPanel q={q} locked={locked} onProperty={(p) => set("property", p)} />
         </Card>
 
         <Card>
-          <h3 style={h3Style}>2 · THE WORK</h3>
+          <h3 style={h3Style}>{t("2 · THE WORK")}</h3>
           <div className="grid md-grid-cols-2 gap-x-4">
-            <Field label="Category">
+            <Field label={t("Category")}>
               <select style={inputStyle} disabled={locked} value={q.category} onChange={(e) => changeCategory(e.target.value)}>
-                {CATEGORIES.map((x) => <option key={x}>{x}</option>)}
+                {CATEGORIES.map((x) => <option key={x} value={x}>{t(x)}</option>)}
               </select>
             </Field>
-            <Field label="Job title"><input style={inputStyle} disabled={locked} value={q.jobTitle} onChange={(e) => set("jobTitle", e.target.value)} placeholder="e.g. Master bath tile & vanity replacement" /></Field>
+            <Field label={t("Client document language")}><select style={inputStyle} disabled={locked} value={q.lang || "en"} onChange={(e) => { const L = e.target.value; setDirty(true); setQ((p) => Object.assign({}, p, { lang: L, scopeItems: L10N(p.scopeItems, L), exclusions: L10N(p.exclusions, L) })); }}><option value="en">English</option><option value="es">Español</option></select></Field>
+            <Field label={t("Job title")}><input style={inputStyle} disabled={locked} value={q.jobTitle} onChange={(e) => set("jobTitle", e.target.value)} placeholder={t("e.g. Master bath tile & vanity replacement")} /></Field>
           </div>
           {q.category === "Holiday Lighting" && (
             <div className="grid md-grid-cols-2 gap-x-4">
-              <div className="mb-4"><span className="block text-xs mb-1" style={{ color: BRAND.sub, fontFamily: "'Barlow Condensed', sans-serif", letterSpacing: "0.08em", fontWeight: 600, textTransform: "uppercase" }}>House height</span>
+              <div className="mb-4"><span className="block text-xs mb-1" style={{ color: BRAND.sub, fontFamily: "'Barlow Condensed', sans-serif", letterSpacing: "0.08em", fontWeight: 600, textTransform: "uppercase" }}>{t("House height")}</span>
                 <div className="flex gap-2">
                   {Object.keys(HOLIDAY_STORIES).map((k) => (
                     <button key={k} type="button" disabled={locked} onClick={() => setHoliday("holidayStories", k)}
                       style={{ flex: 1, padding: "10px 8px", borderRadius: 8, fontSize: 14, fontWeight: 700, cursor: locked ? "default" : "pointer",
                         border: `1.5px solid ${(q.holidayStories || "1") === k ? BRAND.gold : BRAND.line}`,
                         background: (q.holidayStories || "1") === k ? BRAND.gold : "#fff", color: BRAND.navy }}>
-                      {k === "1" ? "1 story" : "2 stories"}
+                      {k === "1" ? t("1 story") : t("2 stories")}
                     </button>
                   ))}
                 </div>
               </div>
-              <div className="mb-4"><span className="block text-xs mb-1" style={{ color: BRAND.sub, fontFamily: "'Barlow Condensed', sans-serif", letterSpacing: "0.08em", fontWeight: 600, textTransform: "uppercase" }}>Where the lights go</span>
+              <div className="mb-4"><span className="block text-xs mb-1" style={{ color: BRAND.sub, fontFamily: "'Barlow Condensed', sans-serif", letterSpacing: "0.08em", fontWeight: 600, textTransform: "uppercase" }}>{t("Where the lights go")}</span>
                 <div className="flex gap-2">
                   {Object.keys(HOLIDAY_COVERAGE).map((k) => (
                     <button key={k} type="button" disabled={locked} onClick={() => setHoliday("holidayCoverage", k)}
                       style={{ flex: 1, padding: "10px 8px", borderRadius: 8, fontSize: 14, fontWeight: 700, cursor: locked ? "default" : "pointer",
                         border: `1.5px solid ${(q.holidayCoverage || "all") === k ? BRAND.gold : BRAND.line}`,
                         background: (q.holidayCoverage || "all") === k ? BRAND.gold : "#fff", color: BRAND.navy }}>
-                      {k === "front" ? "Front only" : "All around"}
+                      {k === "front" ? t("Front only") : t("All around")}
                     </button>
                   ))}
                 </div>
               </div>
-              <div style={{ fontSize: 12, color: BRAND.sub, marginTop: -8, marginBottom: 12, gridColumn: "1 / -1" }}>
-                These set the scope and a starting crew and hours — adjust under Labor. Add the lights, clips and timer as materials.
-              </div>
+              <div style={{ fontSize: 12, color: BRAND.sub, marginTop: -8, marginBottom: 12, gridColumn: "1 / -1" }}>{t("These set the scope and a starting crew and hours — adjust under Labor. Add the lights, clips and timer as materials.")}</div>
             </div>
           )}
-          <Field label="Extra detail for the client (optional)" hint="Sizes, colors, brands, or anything specific to this job. Appears above the scope list.">
-            <textarea style={Object.assign({}, inputStyle, { minHeight: 70 })} disabled={locked} value={q.description} onChange={(e) => set("description", e.target.value)} placeholder="Approx. 120 sq ft of porcelain tile in master bath; client selecting 12x24 in matte finish…" />
+          <Field label={t("Extra detail for the client (optional)")} hint={t("Sizes, colors, brands, or anything specific to this job. Appears above the scope list.")}>
+            <textarea style={Object.assign({}, inputStyle, { minHeight: 70 })} disabled={locked} value={q.description} onChange={(e) => set("description", e.target.value)} placeholder={t("Approx. 120 sq ft of porcelain tile in master bath; client selecting 12x24 in matte finish…")} />
           </Field>
         </Card>
 
         {(assessment.length > 0 || q.aiDrafted) && (
           <Card>
             <div className="flex items-center justify-between flex-wrap gap-2 mb-2">
-              <h3 style={Object.assign({}, h3Style, { marginBottom: 0 })}>SITE ASSESSMENT</h3>
-              {!locked && <Btn small kind="ghost" onClick={addAssess}>+ Add finding</Btn>}
+              <h3 style={Object.assign({}, h3Style, { marginBottom: 0 })}>{t("SITE ASSESSMENT")}</h3>
+              {!locked && <Btn small kind="ghost" onClick={addAssess}>{t("+ Add finding")}</Btn>}
             </div>
-            <div style={{ fontSize: 13, color: BRAND.sub, marginBottom: 12 }}>
-              What was found on site. Ticked findings print on the quote above the scope, so the client sees why each piece of work is needed.
-            </div>
+            <div style={{ fontSize: 13, color: BRAND.sub, marginBottom: 12 }}>{t("What was found on site. Ticked findings print on the quote above the scope, so the client sees why each piece of work is needed.")}</div>
             {assessment.map((a) => (
               <div key={a.id} className="flex gap-2 mb-3 items-start">
                 <input type="checkbox" disabled={locked} checked={a.on} onChange={() => setAssess(a.id, { on: !a.on })} style={{ width: 18, height: 18, flexShrink: 0, marginTop: 10, cursor: "pointer" }} />
                 {findingPhoto(a, q) ? <img src={findingPhoto(a, q)} alt="" style={{ width: 52, height: 52, objectFit: "cover", borderRadius: 6, flexShrink: 0 }} /> : null}
                 <div style={{ flex: 1, opacity: a.on ? 1 : 0.45 }}>
                   <div className="flex gap-2 mb-1">
-                    <input style={Object.assign({}, inputStyle, { flex: 1, padding: "7px 10px", fontSize: 14, fontWeight: 600 })} disabled={locked} value={a.title} onChange={(e) => setAssess(a.id, { title: e.target.value })} placeholder="What was found" />
+                    <input style={Object.assign({}, inputStyle, { flex: 1, padding: "7px 10px", fontSize: 14, fontWeight: 600 })} disabled={locked} value={a.title} onChange={(e) => setAssess(a.id, { title: e.target.value })} placeholder={t("What was found")} />
                     <select style={Object.assign({}, inputStyle, { width: 128, padding: "7px 6px", fontSize: 13 })} disabled={locked} value={a.priority} onChange={(e) => setAssess(a.id, { priority: e.target.value })}>
                       {Object.keys(PRIORITY).map((k) => <option key={k} value={k}>{PRIORITY[k].label}</option>)}
                     </select>
                   </div>
-                  <textarea style={Object.assign({}, inputStyle, { minHeight: 44, padding: "7px 10px", fontSize: 13 })} disabled={locked} value={a.detail} onChange={(e) => setAssess(a.id, { detail: e.target.value })} placeholder="Why it matters" />
+                  <textarea style={Object.assign({}, inputStyle, { minHeight: 44, padding: "7px 10px", fontSize: 13 })} disabled={locked} value={a.detail} onChange={(e) => setAssess(a.id, { detail: e.target.value })} placeholder={t("Why it matters")} />
                 </div>
                 {!locked && <button onClick={() => rmAssess(a.id)} style={{ background: "none", border: "none", color: BRAND.red, cursor: "pointer", fontSize: 18, flexShrink: 0 }}>×</button>}
               </div>
@@ -2734,36 +2910,32 @@ function QuoteForm({ me, isOwner, isManager, settings, notify, existing, onSave,
 
         <Card>
           <div className="flex items-center justify-between flex-wrap gap-2 mb-2">
-            <h3 style={Object.assign({}, h3Style, { marginBottom: 0 })}>3 · SCOPE OF WORK</h3>
+            <h3 style={Object.assign({}, h3Style, { marginBottom: 0 })}>{t("3 · SCOPE OF WORK")}</h3>
             {!locked && (
               <div className="flex gap-2">
-                <Btn small kind="ghost" onClick={loadScope}>Reload standard scope</Btn>
-                <Btn small kind="ghost" onClick={addScope}>+ Add step</Btn>
+                <Btn small kind="ghost" onClick={loadScope}>{t("Reload standard scope")}</Btn>
+                <Btn small kind="ghost" onClick={addScope}>{t("+ Add step")}</Btn>
               </div>
             )}
           </div>
           <div style={{ fontSize: 13, color: BRAND.sub, marginBottom: 12 }}>
-            {q.aiDrafted ? "Scope drafted for this job." : "Standard " + q.category + " scope loaded."} Untick anything the client doesn't need, edit the wording, or add your own steps. Only ticked items print on the quote.
-          </div>
+            {q.aiDrafted ? t("Scope drafted for this job.") : (LANG === "es" ? "Alcance estándar de " + t(q.category) + " cargado." : "Standard " + q.category + " scope loaded.")} {t("Untick anything the client doesn't need, edit the wording, or add your own steps. Only ticked items print on the quote.")}</div>
           {scopeItems.map((s) => (
             <div key={s.id} className="flex items-center gap-2 mb-2">
               <input type="checkbox" disabled={locked} checked={s.on} onChange={() => toggleScope(s.id)} style={{ width: 18, height: 18, flexShrink: 0, cursor: "pointer" }} />
               <input
                 style={Object.assign({}, inputStyle, { flex: 1, opacity: s.on ? 1 : 0.45, textDecoration: s.on ? "none" : "line-through", padding: "8px 10px", fontSize: 14 })}
-                disabled={locked} value={s.text} onChange={(e) => editScope(s.id, e.target.value)} placeholder="Describe this step…" />
+                disabled={locked} value={s.text} onChange={(e) => editScope(s.id, e.target.value)} placeholder={t("Describe this step…")} />
               {!locked && <button onClick={() => rmScope(s.id)} style={{ background: "none", border: "none", color: BRAND.red, cursor: "pointer", fontSize: 18, flexShrink: 0 }}>×</button>}
             </div>
           ))}
           <div style={{ fontSize: 12, color: BRAND.sub, marginTop: 6 }}>
-            {scopeItems.filter((s) => s.on).length} of {scopeItems.length} steps will appear on the client's quote.
-          </div>
+            {scopeItems.filter((s) => s.on).length} {t("of")} {scopeItems.length} {t("steps will appear on the client's quote.")}</div>
         </Card>
 
         <Card>
-          <h3 style={h3Style}>4 · NOT INCLUDED</h3>
-          <div style={{ fontSize: 13, color: BRAND.sub, marginBottom: 12 }}>
-            These print on the quote to protect you from scope creep. Untick any that don't apply to this job.
-          </div>
+          <h3 style={h3Style}>{t("4 · NOT INCLUDED")}</h3>
+          <div style={{ fontSize: 13, color: BRAND.sub, marginBottom: 12 }}>{t("These print on the quote to protect you from scope creep. Untick any that don't apply to this job.")}</div>
           {exclusions.map((s) => (
             <label key={s.id} className="flex items-center gap-2 mb-2" style={{ cursor: locked ? "default" : "pointer" }}>
               <input type="checkbox" disabled={locked} checked={s.on} onChange={() => toggleExcl(s.id)} style={{ width: 18, height: 18, flexShrink: 0 }} />
@@ -2773,50 +2945,47 @@ function QuoteForm({ me, isOwner, isManager, settings, notify, existing, onSave,
         </Card>
 
         <Card>
-          <h3 style={h3Style}>5 · CREW & LABOR</h3>
+          <h3 style={h3Style}>{t("5 · CREW & LABOR")}</h3>
           <div className="grid grid-cols-2 md-grid-cols-3 gap-4 mb-4">
-            <Stepper label="Crew members" value={q.crew} min={1} unit={q.crew === 1 ? "person" : "people"} onChange={(v) => set("crew", v)} />
-            <Stepper label="Days on site" value={q.days} min={0} unit={q.days === 1 ? "day" : "days"} onChange={(v) => set("days", v)} />
-            <Stepper label="Hours per day" value={q.hoursPerDay} min={1} unit="hrs" onChange={(v) => set("hoursPerDay", v)} />
+            <Stepper label={t("Crew members")} value={q.crew} min={1} unit={t(q.crew === 1 ? "person" : "people")} onChange={(v) => set("crew", v)} />
+            <Stepper label={t("Days on site")} value={q.days} min={0} unit={t(q.days === 1 ? "day" : "days")} onChange={(v) => set("days", v)} />
+            <Stepper label={t("Hours per day")} value={q.hoursPerDay} min={1} unit={t("hrs")} onChange={(v) => set("hoursPerDay", v)} />
           </div>
           <div className="grid md-grid-cols-2 gap-x-4 items-end">
-            <Field label="Labor rate ($/hr per person)"><input style={inputStyle} disabled={locked} type="number" value={q.laborRate} onChange={(e) => set("laborRate", Number(e.target.value))} /></Field>
-            <div style={{ background: BRAND.paper, borderRadius: 8, padding: "10px 14px", marginBottom: 16, fontSize: 14 }}>
-              Labor: {q.crew} × {q.days} × {q.hoursPerDay} hrs × {money(q.laborRate)} = <strong style={{ color: BRAND.navy }}>{money(c.labor)}</strong>
+            <Field label={t("Labor rate ($/hr per person)")}><input style={inputStyle} disabled={locked} type="number" value={q.laborRate} onChange={(e) => set("laborRate", Number(e.target.value))} /></Field>
+            <div style={{ background: BRAND.paper, borderRadius: 8, padding: "10px 14px", marginBottom: 16, fontSize: 14 }}>{t("Labor:")} {q.crew} × {q.days} × {q.hoursPerDay} {t("hrs ×")} {money(q.laborRate)} = <strong style={{ color: BRAND.navy }}>{money(c.labor)}</strong>
             </div>
           </div>
         </Card>
 
         <Card>
           <div className="flex items-center justify-between mb-3">
-            <h3 style={Object.assign({}, h3Style, { marginBottom: 0 })}>6 · MATERIALS & EXTRAS</h3>
-            {!locked && <Btn small kind="ghost" onClick={addItem}>+ Add item</Btn>}
+            <h3 style={Object.assign({}, h3Style, { marginBottom: 0 })}>{t("6 · MATERIALS & EXTRAS")}</h3>
+            {!locked && <Btn small kind="ghost" onClick={addItem}>{t("+ Add item")}</Btn>}
           </div>
-          <Field label="What this quote covers">
+          <Field label={t("What this quote covers")}>
             <select style={inputStyle} disabled={locked || matBusy} value={isLaborOnly(q) ? "labor" : "turnkey"} onChange={(e) => changePricing(e.target.value)}>
-              <option value="labor">Labor only — client supplies materials</option>
-              <option value="turnkey">Labor + materials</option>
+              <option value="labor">{t("Labor only — client supplies materials")}</option>
+              <option value="turnkey">{t("Labor + materials")}</option>
             </select>
           </Field>
           {!locked && CLOUD && (
             <div className="flex items-center gap-2 flex-wrap" style={{ marginTop: -6, marginBottom: 10 }}>
-              <Btn small kind="ghost" disabled={matBusy} onClick={detectMaterials}>{matBusy ? "Listing materials for this job…" : (q.items.length ? "🔍 Find missing materials" : "🔍 List materials with AI")}</Btn>
-              {matBusy && <span style={{ fontSize: 12, color: BRAND.sub }}>Reading the scope, sizes and photos — about 20–40 seconds.</span>}
+              <Btn small kind="ghost" disabled={matBusy} onClick={detectMaterials}>{matBusy ? t("Listing materials for this job…") : (q.items.length ? t("🔍 Find missing materials") : t("🔍 List materials with AI"))}</Btn>
+              {matBusy && <span style={{ fontSize: 12, color: BRAND.sub }}>{t("Reading the scope, sizes and photos — about 20–40 seconds.")}</span>}
             </div>
           )}
           {matNote && <div style={{ background: "#F4F7FB", border: `1px solid ${BRAND.line}`, borderRadius: 8, padding: "8px 12px", fontSize: 12.5, color: BRAND.ink, marginBottom: 10 }}>{matNote}</div>}
           {isLaborOnly(q) && q.items.length > 0 && (
-            <div style={{ background: BRAND.paper, borderRadius: 8, padding: "8px 12px", fontSize: 12.5, color: BRAND.sub, marginBottom: 10 }}>
-              Labor only: these materials are <strong>not in the price</strong>. They print on the quote as a shopping list for the client. Switch to "Labor + materials" to include them.
-            </div>
+            <div style={{ background: BRAND.paper, borderRadius: 8, padding: "8px 12px", fontSize: 12.5, color: BRAND.sub, marginBottom: 10 }}>{t("Labor only: these materials are")} <strong>{t("not in the price")}</strong>{t(". They print on the quote as a shopping list for the client. Switch to \"Labor + materials\" to include them.")}</div>
           )}
-          {q.items.length === 0 && <div style={{ fontSize: 13, color: BRAND.sub }}>{isLaborOnly(q) ? "No materials listed. Add items if you'd like to give the client a shopping list." : "No materials yet."}</div>}
+          {q.items.length === 0 && <div style={{ fontSize: 13, color: BRAND.sub }}>{isLaborOnly(q) ? t("No materials listed. Add items if you'd like to give the client a shopping list.") : t("No materials yet.")}</div>}
           {q.items.map((it) => (
             <div key={it.id} className="flex gap-2 mb-2 items-center flex-wrap">
-              <input style={Object.assign({}, inputStyle, { flex: "2 1 180px" })} disabled={locked} title={it.why || ""} placeholder="Item — e.g. Porcelain tile 12x24" value={it.desc} onChange={(e) => setItem(it.id, "desc", e.target.value)} />
-              <input style={Object.assign({}, inputStyle, { flex: "0 1 70px" })} disabled={locked} type="number" placeholder="Qty" value={it.qty} onChange={(e) => setItem(it.id, "qty", e.target.value)} />
-              <input style={Object.assign({}, inputStyle, { flex: "0 1 64px" })} disabled={locked} placeholder="unit" value={it.unit || ""} onChange={(e) => setItem(it.id, "unit", e.target.value)} />
-              <input style={Object.assign({}, inputStyle, { flex: "0 1 110px" })} disabled={locked} type="number" placeholder="Unit $" value={it.price} onChange={(e) => setItem(it.id, "price", e.target.value)} />
+              <input style={Object.assign({}, inputStyle, { flex: "2 1 180px" })} disabled={locked} title={it.why || ""} placeholder={t("Item — e.g. Porcelain tile 12x24")} value={it.desc} onChange={(e) => setItem(it.id, "desc", e.target.value)} />
+              <input style={Object.assign({}, inputStyle, { flex: "0 1 70px" })} disabled={locked} type="number" placeholder={t("Qty")} value={it.qty} onChange={(e) => setItem(it.id, "qty", e.target.value)} />
+              <input style={Object.assign({}, inputStyle, { flex: "0 1 64px" })} disabled={locked} placeholder={t("unit")} value={it.unit || ""} onChange={(e) => setItem(it.id, "unit", e.target.value)} />
+              <input style={Object.assign({}, inputStyle, { flex: "0 1 110px" })} disabled={locked} type="number" placeholder={t("Unit $")} value={it.price} onChange={(e) => setItem(it.id, "price", e.target.value)} />
               <div style={{ width: 90, textAlign: "right", fontWeight: 600, fontSize: 14 }}>{money((Number(it.qty) || 0) * (Number(it.price) || 0))}</div>
               {!locked && <button onClick={() => rmItem(it.id)} style={{ background: "none", border: "none", color: BRAND.red, cursor: "pointer", fontSize: 18 }}>×</button>}
             </div>
@@ -2824,43 +2993,43 @@ function QuoteForm({ me, isOwner, isManager, settings, notify, existing, onSave,
         </Card>
 
         <Card>
-          <h3 style={h3Style}>7 · PRICING</h3>
+          <h3 style={h3Style}>{t("7 · PRICING")}</h3>
           <div className="grid grid-cols-2 md-grid-cols-3 gap-x-4">
-            <Field label="Overhead %" hint="Fuel, insurance, tools, admin."><input style={inputStyle} disabled={locked} type="number" value={q.overheadPct} onChange={(e) => set("overheadPct", Number(e.target.value))} /></Field>
-            <Field label="Profit margin %" hint="Company default: 25%"><input style={inputStyle} disabled={locked} type="number" value={q.marginPct} onChange={(e) => set("marginPct", Number(e.target.value))} /></Field>
-            <Field label="Discount %" hint="e.g. loyalty or referral"><input style={inputStyle} disabled={locked} type="number" value={q.discountPct} onChange={(e) => set("discountPct", Number(e.target.value))} /></Field>
+            <Field label={t("Overhead %")} hint={t("Fuel, insurance, tools, admin.")}><input style={inputStyle} disabled={locked} type="number" value={q.overheadPct} onChange={(e) => set("overheadPct", Number(e.target.value))} /></Field>
+            <Field label={t("Profit margin %")} hint={t("Company default: 25%")}><input style={inputStyle} disabled={locked} type="number" value={q.marginPct} onChange={(e) => set("marginPct", Number(e.target.value))} /></Field>
+            <Field label={t("Discount %")} hint={t("e.g. loyalty or referral")}><input style={inputStyle} disabled={locked} type="number" value={q.discountPct} onChange={(e) => set("discountPct", Number(e.target.value))} /></Field>
           </div>
-          <Field label="Notes for the client (optional)"><textarea style={Object.assign({}, inputStyle, { minHeight: 60 })} disabled={locked} value={q.notes} onChange={(e) => set("notes", e.target.value)} placeholder="Client to select tile color before start date…" /></Field>
+          <Field label={t("Notes for the client (optional)")}><textarea style={Object.assign({}, inputStyle, { minHeight: 60 })} disabled={locked} value={q.notes} onChange={(e) => set("notes", e.target.value)} placeholder={t("Client to select tile color before start date…")} /></Field>
         </Card>
 
         <Card>
           <div className="flex items-center justify-between flex-wrap gap-2 mb-2">
-            <h3 style={Object.assign({}, h3Style, { marginBottom: 0 })}>8 · REPLY TO THE CLIENT</h3>
-            {!q.replyTemplate && !locked && <Btn small kind="ghost" onClick={startReply}>Write a reply</Btn>}
+            <h3 style={Object.assign({}, h3Style, { marginBottom: 0 })}>{t("8 · REPLY TO THE CLIENT")}</h3>
+            {!q.replyTemplate && !locked && <Btn small kind="ghost" onClick={startReply}>{t("Write a reply")}</Btn>}
           </div>
           {!q.replyTemplate ? (
-            <div style={{ fontSize: 13, color: BRAND.sub }}>A first message for Thumbtack, text or email — with the price range and your questions. The AI assistant writes one for you, or start from the standard reply.</div>
+            <div style={{ fontSize: 13, color: BRAND.sub }}>{t("A first message for Thumbtack, text or email — with the price range and your questions. The AI assistant writes one for you, or start from the standard reply.")}</div>
           ) : (
             <div>
               {q.aiDraft && q.aiDraft.questions && q.aiDraft.questions.length > 0 && (
                 <div style={{ background: BRAND.paper, borderRadius: 8, padding: "9px 12px", fontSize: 12.5, marginBottom: 10 }}>
-                  <strong>Still to find out:</strong> {q.aiDraft.questions.join(" · ")}
+                  <strong>{t("Still to find out:")}</strong> {q.aiDraft.questions.join(" · ")}
                 </div>
               )}
-              <Field label="Message" hint="{{PRICE_FROM}} becomes the starting price (and {{PRICE_RANGE}} a range) from the quote total, so the reply always matches the numbers.">
+              <Field label={t("Message")} hint={t("{{PRICE_FROM}} becomes the starting price (and {{PRICE_RANGE}} a range) from the quote total, so the reply always matches the numbers.")}>
                 <textarea style={Object.assign({}, inputStyle, { minHeight: 170, fontSize: 14 })} disabled={locked} value={q.replyTemplate} onChange={(e) => set("replyTemplate", e.target.value)} />
               </Field>
-              <div style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: "0.06em", color: BRAND.sub, fontWeight: 700, marginBottom: 4 }}>What the client will read</div>
+              <div style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: "0.06em", color: BRAND.sub, fontWeight: 700, marginBottom: 4 }}>{t("What the client will read")}</div>
               <div style={{ background: "#F4F7FB", border: `1px solid ${BRAND.line}`, borderRadius: 10, padding: 12, fontSize: 13.5, whiteSpace: "pre-wrap", marginBottom: 12 }}>{replyText}</div>
               {canSendReply ? (
                 <div className="flex gap-2 flex-wrap">
-                  <Btn small kind="gold" onClick={async () => { await copyReply(); window.open(q.leadUrl || "https://www.thumbtack.com/", "_blank", "noopener"); }}>{q.leadUrl ? "Copy & open this lead" : "Copy & open Thumbtack"}</Btn>
-                  <Btn small kind="ghost" onClick={copyReply}>Copy only</Btn>
-                  {phoneDigits && <a href={"sms:" + phoneDigits + "?&body=" + encodeURIComponent(replyText)} style={{ textDecoration: "none" }}><Btn small kind="ghost">Text it</Btn></a>}
-                  {q.clientEmail && <a href={"mailto:" + q.clientEmail + "?subject=" + encodeURIComponent("Your project quote from " + COMPANY.name + " (" + q.quoteNo + ")") + "&body=" + encodeURIComponent(replyText)} style={{ textDecoration: "none" }}><Btn small kind="ghost">Email it</Btn></a>}
+                  <Btn small kind="gold" onClick={async () => { await copyReply(); window.open(q.leadUrl || "https://www.thumbtack.com/", "_blank", "noopener"); }}>{q.leadUrl ? t("Copy & open this lead") : t("Copy & open Thumbtack")}</Btn>
+                  <Btn small kind="ghost" onClick={copyReply}>{t("Copy only")}</Btn>
+                  {phoneDigits && <a href={"sms:" + phoneDigits + "?&body=" + encodeURIComponent(replyText)} style={{ textDecoration: "none" }}><Btn small kind="ghost">{t("Text it")}</Btn></a>}
+                  {q.clientEmail && <a href={"mailto:" + q.clientEmail + "?subject=" + encodeURIComponent("Your project quote from " + COMPANY.name + " (" + q.quoteNo + ")") + "&body=" + encodeURIComponent(replyText)} style={{ textDecoration: "none" }}><Btn small kind="ghost">{t("Email it")}</Btn></a>}
                 </div>
               ) : (
-                <div style={{ background: "#FBF3DE", color: BRAND.amber, borderRadius: 8, padding: "8px 12px", fontSize: 12.5, fontWeight: 700 }}>Sending unlocks after owner approval — the reply carries a price.</div>
+                <div style={{ background: "#FBF3DE", color: BRAND.amber, borderRadius: 8, padding: "8px 12px", fontSize: 12.5, fontWeight: 700 }}>{t("Sending unlocks after owner approval — the reply carries a price.")}</div>
               )}
             </div>
           )}
@@ -2871,11 +3040,9 @@ function QuoteForm({ me, isOwner, isManager, settings, notify, existing, onSave,
       <div>
         <div style={{ position: "sticky", top: 16 }}>
           <Card style={{ borderTop: `4px solid ${BRAND.gold}` }}>
-            <h3 style={Object.assign({}, h3Style, { marginBottom: 12 })}>QUOTE SUMMARY</h3>
+            <h3 style={Object.assign({}, h3Style, { marginBottom: 12 })}>{t("QUOTE SUMMARY")}</h3>{IS_PLAY_APP && q.reviewNote && <p role="status" style={{ padding: 10, background: "#FBF3DE", marginBottom: 12 }}>{t("Owner feedback —")} {q.reviewNote}</p>}
             {c.total === 0 && !q.aiDraft && (
-              <div style={{ background: BRAND.paper, borderRadius: 8, padding: "8px 10px", fontSize: 12.5, color: BRAND.sub, marginBottom: 12 }}>
-                Nothing priced yet. Set the days on site and materials, or use the AI assistant at the top.
-              </div>
+              <div style={{ background: BRAND.paper, borderRadius: 8, padding: "8px 10px", fontSize: 12.5, color: BRAND.sub, marginBottom: 12 }}>{t("Nothing priced yet. Set the days on site and materials, or use the AI assistant at the top.")}</div>
             )}
             {q.aiDraft && marketFor(q, q.aiDraft.market) && (() => {
               const m = marketFor(q, q.aiDraft.market);
@@ -2883,67 +3050,64 @@ function QuoteForm({ me, isOwner, isManager, settings, notify, existing, onSave,
               const win = priceToWin(q, settings, q.aiDraft.market);
               return (
                 <div style={{ border: `1.5px solid ${pos === "above" ? BRAND.red : BRAND.green}`, borderRadius: 8, padding: "8px 10px", fontSize: 12.5, marginBottom: 12 }}>
-                  <div style={{ fontWeight: 700, color: BRAND.navy }}>Local market: {money(m.low).replace(".00", "")}–{money(m.high).replace(".00", "")}</div>
-                  <div style={{ color: pos === "above" ? BRAND.red : BRAND.green, fontWeight: 600 }}>
-                    Your price is {pos === "under" ? "under the typical range — competitive" : pos === "within" ? "inside the typical range" : "above the typical range"} · {c.realMargin.toFixed(1)}% margin
-                  </div>
+                  <div style={{ fontWeight: 700, color: BRAND.navy }}>{t("Local market:")} {money(m.low).replace(".00", "")}–{money(m.high).replace(".00", "")}</div>
+                  <div style={{ color: pos === "above" ? BRAND.red : BRAND.green, fontWeight: 600 }}>{t("Your price is")} {pos === "under" ? t("under the typical range — competitive") : pos === "within" ? t("inside the typical range") : t("above the typical range")} · {c.realMargin.toFixed(1)}{t("% margin")}</div>
                   {q.aiDraft.pricingNote && <div style={{ color: BRAND.sub, marginTop: 2 }}>{q.aiDraft.pricingNote}</div>}
-                  {q.aiDraft.market && q.aiDraft.market.basis && <div style={{ color: BRAND.sub, marginTop: 2, fontSize: 11.5 }}>AI estimate: {q.aiDraft.market.basis}</div>}
+                  {q.aiDraft.market && q.aiDraft.market.basis && <div style={{ color: BRAND.sub, marginTop: 2, fontSize: 11.5 }}>{t("AI estimate:")} {q.aiDraft.market.basis}</div>}
                   <label style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 6, fontSize: 12, cursor: "pointer" }}>
-                    <input type="checkbox" disabled={locked} checked={q.showMarket !== false} onChange={(e) => set("showMarket", e.target.checked)} />
-                    Show "How this compares" on the client quote{pos === "above" ? " (hidden while you're above the range)" : ""}
+                    <input type="checkbox" disabled={locked} checked={q.showMarket !== false} onChange={(e) => set("showMarket", e.target.checked)} />{t("Show \"How this compares\" on the client quote")}{pos === "above" ? t(" (hidden while you're above the range)") : ""}
                   </label>
                   {!locked && win && Math.abs(win.marginPct - (Number(q.marginPct) || 0)) > 0.4 && (
-                    <div className="mt-2"><Btn small kind="gold" onClick={() => { setDirty(true); setQ((p) => Object.assign({}, p, { marginPct: win.marginPct, discountPct: 0, aiDraft: Object.assign({}, p.aiDraft, { pricingNote: win.note }) })); }}>Price to win ({win.marginPct}% margin)</Btn></div>
+                    <div className="mt-2"><Btn small kind="gold" onClick={() => { setDirty(true); setQ((p) => Object.assign({}, p, { marginPct: win.marginPct, discountPct: 0, aiDraft: Object.assign({}, p.aiDraft, { pricingNote: win.note }) })); }}>{t("Price to win (")}{win.marginPct}{t("% margin)")}</Btn></div>
                   )}
                 </div>
               );
             })()}
             {q.aiDraft && (
               <div style={{ background: q.aiDraft.confidence === "high" ? "#E2F2E9" : q.aiDraft.confidence === "medium" ? "#FBF3DE" : "#F9E5E3", borderRadius: 8, padding: "8px 10px", fontSize: 12, marginBottom: 12, color: BRAND.ink }}>
-                <strong>AI draft · {q.aiDraft.confidence} confidence.</strong> {q.aiDraft.needsSiteVisit ? "Site visit recommended. " : ""}
+                <strong>{t("AI draft ·")} {q.aiDraft.confidence} {t("confidence.")}</strong> {q.aiDraft.needsSiteVisit ? t("Site visit recommended. ") : ""}
                 {(q.aiDraft.measurements || []).filter((m) => m.source !== "customer stated").length > 0
                   ? "Verify: " + q.aiDraft.measurements.filter((m) => m.source !== "customer stated").map((m) => m.what + " " + m.value).join("; ") + "."
                   : ""}
-                {q.aiDraft.timeline ? <div style={{ marginTop: 4 }}>Customer timing: {q.aiDraft.timeline}</div> : null}
-                {q.aiDraft.budgetMentioned ? <div style={{ marginTop: 2 }}>Customer budget: {q.aiDraft.budgetMentioned}</div> : null}
+                {q.aiDraft.timeline ? <div style={{ marginTop: 4 }}>{t("Customer timing:")} {q.aiDraft.timeline}</div> : null}
+                {q.aiDraft.budgetMentioned ? <div style={{ marginTop: 2 }}>{t("Customer budget:")} {q.aiDraft.budgetMentioned}</div> : null}
                 {q.aiDraft.risks ? <div style={{ color: BRAND.red, marginTop: 4, fontWeight: 600 }}>{q.aiDraft.risks}</div> : null}
               </div>
             )}
-            {isLaborOnly(q) && <div style={{ fontSize: 11.5, fontWeight: 700, color: BRAND.gold, letterSpacing: "0.04em", marginBottom: 6 }}>LABOR ONLY · CLIENT SUPPLIES MATERIALS</div>}
+            {isLaborOnly(q) && <div style={{ fontSize: 11.5, fontWeight: 700, color: BRAND.gold, letterSpacing: "0.04em", marginBottom: 6 }}>{t("LABOR ONLY · CLIENT SUPPLIES MATERIALS")}</div>}
             {[["Labor", c.labor], [isLaborOnly(q) ? "Materials (not included)" : "Materials & extras", c.materials], ["Overhead", c.overhead]].map(([l, v]) => (
-              <div key={l} className="flex justify-between text-sm mb-1"><span style={{ color: BRAND.sub }}>{l}</span><span>{money(v)}</span></div>
+              <div key={l} className="flex justify-between text-sm mb-1"><span style={{ color: BRAND.sub }}>{t(l)}</span><span>{money(v)}</span></div>
             ))}
-            {c.discount > 0 && <div className="flex justify-between text-sm mb-1" style={{ color: BRAND.green }}><span>Discount ({q.discountPct}%)</span><span>−{money(c.discount)}</span></div>}
+            {c.discount > 0 && <div className="flex justify-between text-sm mb-1" style={{ color: BRAND.green }}><span>{t("Discount (")}{q.discountPct}%)</span><span>−{money(c.discount)}</span></div>}
             <div style={{ borderTop: `1.5px solid ${BRAND.line}`, margin: "10px 0" }} />
             <div className="flex justify-between items-baseline">
-              <span style={{ fontWeight: 700 }}>Client total</span>
+              <span style={{ fontWeight: 700 }}>{t("Client total")}</span>
               <span style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 32, fontWeight: 700, color: BRAND.navy }}>{money(c.total)}</span>
             </div>
-            <div className="flex justify-between text-sm mt-1" style={{ color: BRAND.sub }}><span>Deposit due (50%)</span><span>{money(c.deposit)}</span></div>
+            <div className="flex justify-between text-sm mt-1" style={{ color: BRAND.sub }}><span>{t("Deposit due (50%)")}</span><span>{money(c.deposit)}</span></div>
 
             {c.total > 0 && <div style={{ marginTop: 14, background: BRAND.paper, borderRadius: 10, padding: 12 }}>
-              <div className="flex justify-between text-sm"><span style={{ color: BRAND.sub }}>Your cost</span><span>{money(c.totalCost)}</span></div>
-              <div className="flex justify-between text-sm"><span style={{ color: BRAND.sub }}>Profit</span><span style={{ fontWeight: 700 }}>{money(c.profit)}</span></div>
+              <div className="flex justify-between text-sm"><span style={{ color: BRAND.sub }}>{t("Your cost")}</span><span>{money(c.totalCost)}</span></div>
+              <div className="flex justify-between text-sm"><span style={{ color: BRAND.sub }}>{t("Profit")}</span><span style={{ fontWeight: 700 }}>{money(c.profit)}</span></div>
               <div style={{ marginTop: 8, height: 8, background: "#E6E2D8", borderRadius: 99, overflow: "hidden" }}>
                 <div style={{ width: Math.min(Math.max(c.realMargin, 0), 50) * 2 + "%", height: "100%", background: health.color, transition: "width .3s" }} />
               </div>
-              <div style={{ fontSize: 12, marginTop: 6, fontWeight: 700, color: health.color }}>{c.realMargin.toFixed(1)}% margin — {health.label}</div>
-              <div style={{ fontSize: 11, color: BRAND.sub, marginTop: 2 }}>Profit numbers are internal only — they never appear on the client's quote.</div>
+              <div style={{ fontSize: 12, marginTop: 6, fontWeight: 700, color: health.color }}>{c.realMargin.toFixed(1)}{t("% margin —")} {health.label}</div>
+              <div style={{ fontSize: 11, color: BRAND.sub, marginTop: 2 }}>{t("Profit numbers are internal only — they never appear on the client's quote.")}</div>
             </div>}
 
             <div className="flex flex-col gap-2 mt-4">
-              <Btn kind="gold" onClick={() => onPreview(Object.assign({}, q))}>Preview client quote</Btn>
-              {!locked && isManager && <Btn onClick={() => save(true, { preview: true })}>Approve & create PDF</Btn>}
-              {!locked && <Btn kind={isManager ? "ghost" : "primary"} onClick={() => save(true)}>{isManager ? "Save & approve" : "Submit for review"}</Btn>}
+              <Btn kind="gold" onClick={() => onPreview(Object.assign({}, q))}>{t("Preview client quote")}</Btn>
+              {!locked && isManager && <Btn disabled={IS_PLAY_APP && saving} onClick={() => save(true, { preview: true })}>{t("Approve & create PDF")}</Btn>}
+              {!locked && <Btn kind={isManager ? "ghost" : "primary"} disabled={IS_PLAY_APP && saving} onClick={() => save(true)}>{isManager ? t("Save & approve") : t("Submit for review")}</Btn>}
               {/* Reviewing someone else's work: send it back or kill it,
                   without having to go to the Team & review tab. */}
-              {canReview && <Btn kind="danger" onClick={sendBack}>Request changes</Btn>}
-              {canReview && <Btn kind="ghost" onClick={voidThis}>Void quote</Btn>}
-              {!locked && <Btn kind="ghost" onClick={() => save(false)}>Save as draft</Btn>}
-              <Btn kind="ghost" onClick={onCancel}>Back</Btn>
+              {canReview && <Btn kind="danger" onClick={sendBack}>{t("Request changes")}</Btn>}
+              {canReview && <Btn kind="ghost" onClick={voidThis}>{t("Void quote")}</Btn>}
+              {!locked && <Btn kind="ghost" disabled={IS_PLAY_APP && saving} onClick={() => save(false)}>{t("Save as draft")}</Btn>}
+              <Btn kind="ghost" onClick={onCancel}>{t("Back")}</Btn>
             </div>
-            {locked && <div style={{ fontSize: 12, color: BRAND.sub, marginTop: 10 }}>This quote is {STATUS[q.status].label.toLowerCase()} and locked. Ask the owner to reopen it for edits.</div>}
+            {locked && <div style={{ fontSize: 12, color: BRAND.sub, marginTop: 10 }}>{t("This quote is")} {STATUS[q.status].label.toLowerCase()} {t("and locked. Ask the owner to reopen it for edits.")}</div>}
           </Card>
         </div>
       </div>
@@ -3006,7 +3170,7 @@ function TeamView({ quotes, users, settings, me, onUpdateQuote, onSaveUsers, onD
     if (raw === null) return;
     const cleaned = String(raw).replace(/[^0-9.\-]/g, "");
     const amount = parseFloat(cleaned);
-    if (!isFinite(amount) || amount < 0) return notify("That isn't a valid amount — nothing was changed.");
+    if (!isFinite(amount) || amount < 0) return notify(t("That isn't a valid amount — nothing was changed."));
     await act(q, "won", {
       finalAmount: Math.round(amount * 100) / 100,
       decidedAt: new Date().toISOString(),
@@ -3066,23 +3230,23 @@ function TeamView({ quotes, users, settings, me, onUpdateQuote, onSaveUsers, onD
 
   /* Erases the quote outright. Owner only — assistants void instead. */
   const removeQuote = async (q) => {
-    if (!iAmOwner) return notify("Only the owner can permanently delete a quote.");
+    if (!iAmOwner) return notify(t("Only the owner can permanently delete a quote."));
     if (!window.confirm("Permanently delete quote " + q.quoteNo + " for " + (q.clientName || "this client") + "?\n\nThis erases it from the database. It cannot be undone and leaves no record of what was quoted.\n\nIf you only want it out of the way, cancel and use Void instead.")) return;
     if (!window.confirm("Last check — delete " + q.quoteNo + " forever?")) return;
     try {
       await onDeleteQuote(q.id);
       logActivity(who, "Permanently deleted quote", q.quoteNo);
       notify(`Quote ${q.quoteNo} deleted`);
-    } catch (e) { warn("delete quote")(e); notify("Could not delete that quote."); }
+    } catch (e) { warn("delete quote")(e); notify(t("Could not delete that quote.")); }
   };
 
   /* Deleting a profile is for tidying up junk accounts. It does NOT revoke
      a sign-in — the person could register again and land back in the queue.
      To keep someone out for good, Decline instead. */
   const removeUser = async (u) => {
-    if (!iAmOwner) return notify("Only the owner can remove team members.");
-    if (u.role === "owner") return notify("The owner account can't be removed.");
-    if (me && u.id === me.id) return notify("You can't remove your own account.");
+    if (!iAmOwner) return notify(t("Only the owner can remove team members."));
+    if (u.role === "owner") return notify(t("The owner account can't be removed."));
+    if (me && u.id === me.id) return notify(t("You can't remove your own account."));
     const theirs = quotes.filter((q) => q.createdBy === u.id).length;
     const msg = "Remove " + u.name + " from the team?\n\n"
       + (theirs ? "Their " + theirs + " quote(s) stay in the system and keep their name on them.\n\n" : "")
@@ -3094,7 +3258,7 @@ function TeamView({ quotes, users, settings, me, onUpdateQuote, onSaveUsers, onD
       notify(`${u.name} removed`);
     } catch (e) {
       warn("remove user")(e);
-      notify("Could not remove that account.");
+      notify(t("Could not remove that account."));
     }
   };
 
@@ -3132,11 +3296,10 @@ function TeamView({ quotes, users, settings, me, onUpdateQuote, onSaveUsers, onD
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h2 style={h2Style}>
-          NEEDS YOUR REVIEW {pending.length > 0 && <span style={{ background: BRAND.gold, color: BRAND.navy, borderRadius: 99, padding: "2px 12px", fontSize: 16, marginLeft: 6 }}>{pending.length}</span>}
+        <h2 style={h2Style}>{t("NEEDS YOUR REVIEW")} {pending.length > 0 && <span style={{ background: BRAND.gold, color: BRAND.navy, borderRadius: 99, padding: "2px 12px", fontSize: 16, marginLeft: 6 }}>{pending.length}</span>}
         </h2>
         {pending.length === 0 ? (
-          <Card><div style={{ color: BRAND.sub, fontSize: 14 }}>Nothing waiting. New quotes from associates will appear here for approval before they can be sent.</div></Card>
+          <Card><div style={{ color: BRAND.sub, fontSize: 14 }}>{t("Nothing waiting. New quotes from associates will appear here for approval before they can be sent.")}</div></Card>
         ) : pending.map((q) => {
           const c = computeQuote(q, settings);
           const health = marginHealth(c.realMargin);
@@ -3145,23 +3308,22 @@ function TeamView({ quotes, users, settings, me, onUpdateQuote, onSaveUsers, onD
               <div className="flex justify-between flex-wrap gap-2 items-start">
                 <div>
                   <div style={{ fontWeight: 700 }}>{q.quoteNo} · {q.clientName} — {q.jobTitle || q.category}</div>
-                  <div style={{ fontSize: 13, color: BRAND.sub }}>By {users[q.createdBy] ? users[q.createdBy].name : "Unknown"} · {fmtDate(q.createdAt)} · Crew of {q.crew}, {q.days} day(s)</div>
-                  <div style={{ fontSize: 13, marginTop: 4 }}>
-                    Total <strong>{money(c.total)}</strong> · Cost {money(c.totalCost)} · <span style={{ color: health.color, fontWeight: 700 }}>{c.realMargin.toFixed(1)}% margin</span>
+                  <div style={{ fontSize: 13, color: BRAND.sub }}>By {users[q.createdBy] ? users[q.createdBy].name : t("Unknown")} · {fmtDate(q.createdAt)} {t("· Crew of")} {q.crew}, {q.days} {t("day(s)")}</div>
+                  <div style={{ fontSize: 13, marginTop: 4 }}>{t("Total")} <strong>{money(c.total)}</strong> {t("· Cost")} {money(c.totalCost)} · <span style={{ color: health.color, fontWeight: 700 }}>{c.realMargin.toFixed(1)}{t("% margin")}</span>
                   </div>
                 </div>
                 <div className="flex gap-2 flex-wrap">
-                  <Btn small kind="ghost" onClick={() => onPreview(q)}>Preview</Btn>
-                  <Btn small kind="ghost" onClick={() => onOpen(q)}>Edit</Btn>
-                  <Btn small kind="gold" onClick={() => act(q, "approved", { reviewNote: "" })}>Approve</Btn>
-                  <Btn small kind="danger" onClick={() => { setNoteFor(q.id); setNote(""); }}>Request changes</Btn>
-                  <Btn small kind="ghost" onClick={() => voidQuote(q)}>Void</Btn>
+                  <Btn small kind="ghost" onClick={() => onPreview(q)}>{t("Preview")}</Btn>
+                  <Btn small kind="ghost" onClick={() => onOpen(q)}>{t("Edit")}</Btn>
+                  <Btn small kind="gold" onClick={() => act(q, "approved", { reviewNote: "" })}>{t("Approve")}</Btn>
+                  <Btn small kind="danger" onClick={() => { setNoteFor(q.id); setNote(""); }}>{t("Request changes")}</Btn>
+                  <Btn small kind="ghost" onClick={() => voidQuote(q)}>{t("Void")}</Btn>
                 </div>
               </div>
               {noteFor === q.id && (
                 <div className="flex gap-2 mt-3 flex-wrap">
-                  <input style={Object.assign({}, inputStyle, { flex: 1, minWidth: 200 })} placeholder="What should they change? e.g. Margin too thin — raise to 22%" value={note} onChange={(e) => setNote(e.target.value)} />
-                  <Btn small onClick={() => { act(q, "changes", { reviewNote: note }); setNoteFor(null); }}>Send back</Btn>
+                  <input style={Object.assign({}, inputStyle, { flex: 1, minWidth: 200 })} placeholder={t("What should they change? e.g. Margin too thin — raise to 22%")} value={note} onChange={(e) => setNote(e.target.value)} />
+                  <Btn small onClick={() => { act(q, "changes", { reviewNote: note }); setNoteFor(null); }}>{t("Send back")}</Btn>
                 </div>
               )}
             </Card>
@@ -3171,34 +3333,32 @@ function TeamView({ quotes, users, settings, me, onUpdateQuote, onSaveUsers, onD
 
       {/* ---- ACCOUNTS AWAITING APPROVAL ---- */}
       <div>
-        <h2 style={h2Style}>
-          ACCOUNTS AWAITING APPROVAL
-          {awaiting.length > 0 && <span style={{ background: BRAND.gold, color: BRAND.navy, borderRadius: 99, padding: "2px 10px", fontSize: 13, marginLeft: 10 }}>{awaiting.length}</span>}
+        <h2 style={h2Style}>{t("ACCOUNTS AWAITING APPROVAL")}{awaiting.length > 0 && <span style={{ background: BRAND.gold, color: BRAND.navy, borderRadius: 99, padding: "2px 10px", fontSize: 13, marginLeft: 10 }}>{awaiting.length}</span>}
         </h2>
         <Card style={{ padding: 14, marginBottom: 12, background: "#FBF3DE", border: "none" }}>
           <div className="flex justify-between items-center flex-wrap gap-2">
             <div>
-              <div style={{ fontSize: 12, textTransform: "uppercase", letterSpacing: "0.08em", color: BRAND.sub, fontWeight: 700, fontFamily: "'Barlow Condensed', sans-serif" }}>Current team code</div>
+              <div style={{ fontSize: 12, textTransform: "uppercase", letterSpacing: "0.08em", color: BRAND.sub, fontWeight: 700, fontFamily: "'Barlow Condensed', sans-serif" }}>{t("Current team code")}</div>
               <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 26, fontWeight: 700, color: BRAND.navy, letterSpacing: "0.06em" }}>
-                {settings && settings.requireTeamCode ? (settings.teamCode || "—") : "Not required"}
+                {settings && settings.requireTeamCode ? (settings.teamCode || "—") : t("Not required")}
               </div>
               <div style={{ fontSize: 12, color: BRAND.sub, marginTop: 2 }}>
                 {settings && settings.requireTeamCode
-                  ? "Changes automatically each time you approve or decline someone. Give the current code to one new hire at a time."
-                  : "Turn on “require team code” in Settings to stop strangers from signing up at all."}
+                  ? t("Changes automatically each time you approve or decline someone. Give the current code to one new hire at a time.")
+                  : t("Turn on “require team code” in Settings to stop strangers from signing up at all.")}
               </div>
             </div>
             {settings && settings.requireTeamCode && (
               <Btn small kind="ghost" onClick={async () => {
                 const nc = await rotateTeamCode("manual");
-                notify(nc ? `New team code: ${nc}` : "Could not change the code.");
-              }}>Rotate now</Btn>
+                notify(nc ? `New team code: ${nc}` : t("Could not change the code."));
+              }}>{t("Rotate now")}</Btn>
             )}
           </div>
         </Card>
         {awaiting.length === 0 ? (
           <Card style={{ padding: 18 }}>
-            <div style={{ fontSize: 14, color: BRAND.sub }}>Nobody is waiting. New sign-ups land here and can't see or build anything until you approve them.</div>
+            <div style={{ fontSize: 14, color: BRAND.sub }}>{t("Nobody is waiting. New sign-ups land here and can't see or build anything until you approve them.")}</div>
           </Card>
         ) : (
           <div className="grid md-grid-cols-2 gap-3">
@@ -3206,7 +3366,7 @@ function TeamView({ quotes, users, settings, me, onUpdateQuote, onSaveUsers, onD
               <Card key={u.id} style={{ borderLeft: `4px solid ${BRAND.gold}` }}>
                 <div style={{ fontWeight: 700, fontSize: 15 }}>{u.name}</div>
                 <div style={{ fontSize: 13, color: BRAND.sub, marginBottom: 2 }}>{u.email || u.username}</div>
-                <div style={{ fontSize: 12, color: BRAND.sub }}>Signed up {fmtDate(u.createdAt)}</div>
+                <div style={{ fontSize: 12, color: BRAND.sub }}>{t("Signed up")} {fmtDate(u.createdAt)}</div>
                 <div className="flex gap-2 mt-3 flex-wrap">
                   <Btn small kind="gold" onClick={async () => {
                     const next = Object.assign({}, users);
@@ -3215,7 +3375,7 @@ function TeamView({ quotes, users, settings, me, onUpdateQuote, onSaveUsers, onD
                     logActivity(who, "Approved account: " + u.name);
                     const nc = await rotateTeamCode("after approving " + u.name);
                     notify(nc ? `${u.name} approved · new team code ${nc}` : `${u.name} approved — they can build quotes now`);
-                  }}>Approve</Btn>
+                  }}>{t("Approve")}</Btn>
                   <Btn small kind="ghost" onClick={async () => {
                     if (!window.confirm(`Decline ${u.name}? They keep their login but stay locked out.`)) return;
                     const next = Object.assign({}, users);
@@ -3224,8 +3384,8 @@ function TeamView({ quotes, users, settings, me, onUpdateQuote, onSaveUsers, onD
                     logActivity(who, "Declined account: " + u.name);
                     const nc = await rotateTeamCode("after declining " + u.name);
                     notify(nc ? `${u.name} declined · new team code ${nc}` : `${u.name} declined`);
-                  }}>Decline</Btn>
-                  {iAmOwner && <Btn small kind="ghost" onClick={() => removeUser(u)}>Remove</Btn>}
+                  }}>{t("Decline")}</Btn>
+                  {iAmOwner && <Btn small kind="ghost" onClick={() => removeUser(u)}>{t("Remove")}</Btn>}
                 </div>
               </Card>
             ))}
@@ -3235,9 +3395,9 @@ function TeamView({ quotes, users, settings, me, onUpdateQuote, onSaveUsers, onD
 
       <div>
         <div className="flex items-center justify-between flex-wrap gap-2 mb-3">
-          <h2 style={Object.assign({}, h2Style, { marginBottom: 0 })}>TEAM PERFORMANCE</h2>
+          <h2 style={Object.assign({}, h2Style, { marginBottom: 0 })}>{t("TEAM PERFORMANCE")}</h2>
           <select style={Object.assign({}, inputStyle, { width: "auto", padding: "8px 10px" })} value={period} onChange={(e) => setPeriod(e.target.value)}>
-            {PERIODS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+            {PERIODS.map(([k, l]) => <option key={k} value={k}>{t(l)}</option>)}
           </select>
         </div>
         <div className="grid md-grid-cols-2 gap-3">
@@ -3247,10 +3407,10 @@ function TeamView({ quotes, users, settings, me, onUpdateQuote, onSaveUsers, onD
                 <div>
                   <div style={{ fontWeight: 700, fontSize: 15 }}>
                     {u.name}{" "}
-                    {u.role === "owner" && <span style={{ color: BRAND.gold, fontSize: 12 }}>★ Owner</span>}
-                    {u.role === "assistant" && <span style={{ background: BRAND.navySoft, color: "#fff", fontSize: 11, fontWeight: 700, borderRadius: 99, padding: "2px 8px", letterSpacing: "0.04em" }}>ASSISTANT</span>}
+                    {u.role === "owner" && <span style={{ color: BRAND.gold, fontSize: 12 }}>{t("★ Owner")}</span>}
+                    {u.role === "assistant" && <span style={{ background: BRAND.navySoft, color: "#fff", fontSize: 11, fontWeight: 700, borderRadius: 99, padding: "2px 8px", letterSpacing: "0.04em" }}>{t("ASSISTANT")}</span>}
                   </div>
-                  <div style={{ fontSize: 12, color: BRAND.sub }}>@{u.username} · joined {fmtDate(u.createdAt)}</div>
+                  <div style={{ fontSize: 12, color: BRAND.sub }}>@{u.username} {t("· joined")} {fmtDate(u.createdAt)}</div>
                 </div>
                 {/* Deactivating, promoting and removing are the owner's alone. */}
                 {u.role !== "owner" && iAmOwner && (
@@ -3264,7 +3424,7 @@ function TeamView({ quotes, users, settings, me, onUpdateQuote, onSaveUsers, onD
                     await onSaveUsers(next);
                     logActivity(who, (turningOn ? "Reactivated" : "Deactivated") + " account: " + u.name);
                     notify(turningOn ? `${u.name} reactivated` : `${u.name} deactivated`);
-                  }}>{u.active !== true ? "Reactivate" : "Deactivate"}</Btn>
+                  }}>{u.active !== true ? t("Reactivate") : t("Deactivate")}</Btn>
                   <Btn small kind="ghost" onClick={async () => {
                     const up = u.role === "assistant";
                     const nextRole = up ? "associate" : "assistant";
@@ -3276,8 +3436,8 @@ function TeamView({ quotes, users, settings, me, onUpdateQuote, onSaveUsers, onD
                     await onSaveUsers(next);
                     logActivity(who, (up ? "Demoted to associate: " : "Promoted to assistant: ") + u.name);
                     notify(up ? `${u.name} is now an associate` : `${u.name} is now an assistant`);
-                  }}>{u.role === "assistant" ? "Make associate" : "Make assistant"}</Btn>
-                  <Btn small kind="ghost" onClick={() => removeUser(u)}>Remove</Btn>
+                  }}>{u.role === "assistant" ? t("Make associate") : t("Make assistant")}</Btn>
+                  <Btn small kind="ghost" onClick={() => removeUser(u)}>{t("Remove")}</Btn>
                   </div>
                 )}
               </div>
@@ -3289,16 +3449,14 @@ function TeamView({ quotes, users, settings, me, onUpdateQuote, onSaveUsers, onD
                   </div>
                 ))}
               </div>
-              {u.active === false && <div style={{ fontSize: 12, color: BRAND.red, marginTop: 8, fontWeight: 600 }}>Account deactivated — cannot sign in.</div>}
+              {u.active === false && <div style={{ fontSize: 12, color: BRAND.red, marginTop: 8, fontWeight: 600 }}>{t("Account deactivated — cannot sign in.")}</div>}
             </Card>
           ))}
         </div>
       </div>
 
       <div>
-        <h2 style={h2Style}>
-          AWAITING A DECISION
-          {outcomeQuotes.length > 0 && <span style={{ background: BRAND.gold, color: BRAND.navy, borderRadius: 99, padding: "2px 12px", fontSize: 16, marginLeft: 10 }}>{outcomeQuotes.length}</span>}
+        <h2 style={h2Style}>{t("AWAITING A DECISION")}{outcomeQuotes.length > 0 && <span style={{ background: BRAND.gold, color: BRAND.navy, borderRadius: 99, padding: "2px 12px", fontSize: 16, marginLeft: 10 }}>{outcomeQuotes.length}</span>}
         </h2>
         <div className="flex flex-col gap-2">
           {outcomeQuotes.map((q) => {
@@ -3308,31 +3466,30 @@ function TeamView({ quotes, users, settings, me, onUpdateQuote, onSaveUsers, onD
                 <div className="flex justify-between items-center flex-wrap gap-2">
                   <div style={{ fontSize: 14 }}>
                     <div><strong>{q.quoteNo}</strong> · {q.clientName} · {money(computeQuote(q, settings).total)} <Badge status={q.status} /></div>
-                    <div style={{ fontSize: 12, color: BRAND.sub, marginTop: 2 }}>
-                      Quoted {fmtDate(q.createdAt)}{age > 0 ? " · " + age + " day" + (age === 1 ? "" : "s") + " ago" : ""}
+                    <div style={{ fontSize: 12, color: BRAND.sub, marginTop: 2 }}>{t("Quoted")} {fmtDate(q.createdAt)}{age > 0 ? " · " + age + " day" + (age === 1 ? "" : "s") + " ago" : ""}
                       {users[q.createdBy] ? " · by " + users[q.createdBy].name : ""}
                     </div>
                   </div>
                   <div className="flex gap-2 flex-wrap justify-end">
-                    {q.status === "approved" && <Btn small onClick={() => act(q, "sent")}>Mark sent</Btn>}
-                    {q.status !== "negotiating" && <Btn small kind="ghost" onClick={() => act(q, "negotiating")}>Negotiating</Btn>}
-                    <Btn small kind="gold" onClick={() => markWon(q)}>Won</Btn>
-                    <Btn small kind="ghost" onClick={() => markLost(q)}>Declined</Btn>
-                    <Btn small kind="ghost" onClick={() => voidQuote(q)}>Void</Btn>
+                    {q.status === "approved" && <Btn small onClick={() => act(q, "sent")}>{t("Mark sent")}</Btn>}
+                    {q.status !== "negotiating" && <Btn small kind="ghost" onClick={() => act(q, "negotiating")}>{t("Negotiating")}</Btn>}
+                    <Btn small kind="gold" onClick={() => markWon(q)}>{t("Won")}</Btn>
+                    <Btn small kind="ghost" onClick={() => markLost(q)}>{t("Declined")}</Btn>
+                    <Btn small kind="ghost" onClick={() => voidQuote(q)}>{t("Void")}</Btn>
                   </div>
                 </div>
               </Card>
             );
           })}
-          {outcomeQuotes.length === 0 && <Card><div style={{ color: BRAND.sub, fontSize: 14 }}>Nothing waiting on a client. Approved, sent and in-negotiation quotes appear here until you record whether the job was won or declined.</div></Card>}
+          {outcomeQuotes.length === 0 && <Card><div style={{ color: BRAND.sub, fontSize: 14 }}>{t("Nothing waiting on a client. Approved, sent and in-negotiation quotes appear here until you record whether the job was won or declined.")}</div></Card>}
         </div>
       </div>
 
       {/* ---- RECORDED OUTCOMES ---- */}
       <div>
-        <h2 style={h2Style}>RECORDED OUTCOMES</h2>
+        <h2 style={h2Style}>{t("RECORDED OUTCOMES")}</h2>
         {decided.length === 0 ? (
-          <Card><div style={{ color: BRAND.sub, fontSize: 14 }}>Nothing decided yet. Once a job is marked Won it counts as booked revenue in the month the client signed — not the month the quote was written.</div></Card>
+          <Card><div style={{ color: BRAND.sub, fontSize: 14 }}>{t("Nothing decided yet. Once a job is marked Won it counts as booked revenue in the month the client signed — not the month the quote was written.")}</div></Card>
         ) : (
           <div className="flex flex-col gap-2">
             {decided.slice(0, 25).map((q) => {
@@ -3347,26 +3504,24 @@ function TeamView({ quotes, users, settings, me, onUpdateQuote, onSaveUsers, onD
                         <strong>{q.quoteNo}</strong> · {q.clientName} · {money(q.status === "won" ? value : quoted)} <Badge status={q.status} />
                       </div>
                       <div style={{ fontSize: 12, color: BRAND.sub, marginTop: 2 }}>
-                        {q.status === "won" ? "Signed" : "Declined"} {fmtDate(decidedDate(q))}
+                        {q.status === "won" ? t("Signed") : t("Declined")} {fmtDate(decidedDate(q))}
                         {q.decidedBy ? " · recorded by " + q.decidedBy : ""}
                         {moved ? " · quoted " + money(quoted) : ""}
                         {q.outcomeNote ? " — " + q.outcomeNote : ""}
                       </div>
                     </div>
                     <div className="flex gap-2 flex-wrap justify-end">
-                      {q.status === "won" && <Btn small kind="gold" onClick={() => onReceipt && onReceipt(q)}>{paymentsOf(q).length ? "Receipts (" + paymentsOf(q).length + ")" : "Record payment"}</Btn>}
-                      {q.status === "won" && <Btn small kind="ghost" onClick={() => markWon(q)}>Edit amount</Btn>}
-                      {q.status === "lost" && <Btn small kind="gold" onClick={() => markWon(q)}>Actually won</Btn>}
-                      <Btn small kind="ghost" onClick={() => reopen(q, "negotiating")}>Reopen</Btn>
+                      {q.status === "won" && <Btn small kind="gold" onClick={() => onReceipt && onReceipt(q)}>{paymentsOf(q).length ? "Receipts (" + paymentsOf(q).length + ")" : t("Record payment")}</Btn>}
+                      {q.status === "won" && <Btn small kind="ghost" onClick={() => markWon(q)}>{t("Edit amount")}</Btn>}
+                      {q.status === "lost" && <Btn small kind="gold" onClick={() => markWon(q)}>{t("Actually won")}</Btn>}
+                      <Btn small kind="ghost" onClick={() => reopen(q, "negotiating")}>{t("Reopen")}</Btn>
                     </div>
                   </div>
                 </Card>
               );
             })}
             {decided.length > 25 && (
-              <div style={{ fontSize: 12, color: BRAND.sub, padding: "4px 2px" }}>
-                Showing the 25 most recent. Everything else is in the quote list, filtered by Won or Declined.
-              </div>
+              <div style={{ fontSize: 12, color: BRAND.sub, padding: "4px 2px" }}>{t("Showing the 25 most recent. Everything else is in the quote list, filtered by Won or Declined.")}</div>
             )}
           </div>
         )}
@@ -3374,13 +3529,11 @@ function TeamView({ quotes, users, settings, me, onUpdateQuote, onSaveUsers, onD
 
       {/* ---- VOIDED QUOTES ---- */}
       <div>
-        <h2 style={h2Style}>
-          VOIDED QUOTES
-          {voided.length > 0 && <span style={{ background: "#EDE7DC", color: "#7A6A55", borderRadius: 99, padding: "2px 10px", fontSize: 13, marginLeft: 10 }}>{voided.length}</span>}
+        <h2 style={h2Style}>{t("VOIDED QUOTES")}{voided.length > 0 && <span style={{ background: "#EDE7DC", color: "#7A6A55", borderRadius: 99, padding: "2px 10px", fontSize: 13, marginLeft: 10 }}>{voided.length}</span>}
         </h2>
         {voided.length === 0 ? (
           <Card style={{ padding: 18 }}>
-            <div style={{ fontSize: 14, color: BRAND.sub }}>Nothing voided. Voiding is permanent — a voided quote is frozen for good, drops out of every total, and can't be printed or reopened. The record stays so you can always show what was quoted and why it was pulled.</div>
+            <div style={{ fontSize: 14, color: BRAND.sub }}>{t("Nothing voided. Voiding is permanent — a voided quote is frozen for good, drops out of every total, and can't be printed or reopened. The record stays so you can always show what was quoted and why it was pulled.")}</div>
           </Card>
         ) : (
           <div className="flex flex-col gap-2">
@@ -3389,13 +3542,12 @@ function TeamView({ quotes, users, settings, me, onUpdateQuote, onSaveUsers, onD
                 <div className="flex justify-between items-start flex-wrap gap-2">
                   <div style={{ fontSize: 14 }}>
                     <div><strong style={{ textDecoration: "line-through" }}>{q.quoteNo}</strong> · {q.clientName} · {money(computeQuote(q, settings).total)} <Badge status="void" /></div>
-                    <div style={{ fontSize: 12, color: BRAND.sub, marginTop: 3 }}>
-                      Voided by {q.voidedBy || "—"}{q.voidedAt ? " · " + fmtDate(q.voidedAt) : ""}{q.voidReason ? " · " + q.voidReason : ""}
+                    <div style={{ fontSize: 12, color: BRAND.sub, marginTop: 3 }}>{t("Voided by")} {q.voidedBy || "—"}{q.voidedAt ? " · " + fmtDate(q.voidedAt) : ""}{q.voidReason ? " · " + q.voidReason : ""}
                     </div>
                   </div>
                   <div className="flex gap-2 flex-wrap items-center">
-                    <span style={{ fontSize: 12, color: "#7A6A55", fontWeight: 600 }}>Permanently voided</span>
-                    {iAmOwner && <Btn small kind="danger" onClick={() => removeQuote(q)}>Delete forever</Btn>}
+                    <span style={{ fontSize: 12, color: "#7A6A55", fontWeight: 600 }}>{t("Permanently voided")}</span>
+                    {iAmOwner && <Btn small kind="danger" onClick={() => removeQuote(q)}>{t("Delete forever")}</Btn>}
                   </div>
                 </div>
               </Card>
@@ -3405,10 +3557,10 @@ function TeamView({ quotes, users, settings, me, onUpdateQuote, onSaveUsers, onD
       </div>
 
       <div>
-        <h2 style={h2Style}>ACTIVITY LOG</h2>
+        <h2 style={h2Style}>{t("ACTIVITY LOG")}</h2>
         <Card style={{ maxHeight: 340, overflowY: "auto", padding: 0 }}>
           {activity.length === 0
-            ? <div style={{ padding: 16, color: BRAND.sub, fontSize: 14 }}>Every sign-in, draft, edit, preview, and print will be recorded here — nothing happens in {PRODUCT} without a trace.</div>
+            ? <div style={{ padding: 16, color: BRAND.sub, fontSize: 14 }}>{t("Every sign-in, draft, edit, preview, and print will be recorded here — nothing happens in")} {PRODUCT} {t("without a trace.")}</div>
             : activity.map((a, i) => (
               <div key={i} style={{ padding: "8px 16px", borderBottom: `1px solid ${BRAND.line}`, fontSize: 13 }}>
                 <strong>{a.by}</strong> — {a.action}{a.quoteNo ? ` (${a.quoteNo})` : ""} <span style={{ color: BRAND.sub, fontSize: 12 }}>· {new Date(a.at).toLocaleString()}</span>
@@ -3454,15 +3606,15 @@ function CompanyProfileCard({ s, setS }) {
   const row = (k, label, ph, hint) => <Field label={label} hint={hint}><input style={inputStyle} value={p[k] || ""} onChange={(e) => setP(k, e.target.value)} placeholder={ph} /></Field>;
   return (
     <Card style={{ marginBottom: 14 }}>
-      <h3 style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 20, fontWeight: 700, color: BRAND.navy, marginBottom: 4 }}>COMPANY PROFILE</h3>
-      <div style={{ fontSize: 12.5, color: BRAND.sub, marginBottom: 12 }}>This is what clients see on every quote, PDF and reply.</div>
+      <h3 style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 20, fontWeight: 700, color: BRAND.navy, marginBottom: 4 }}>{t("COMPANY PROFILE")}</h3>
+      <div style={{ fontSize: 12.5, color: BRAND.sub, marginBottom: 12 }}>{t("This is what clients see on every quote, PDF and reply.")}</div>
       <div className="flex items-center gap-3" style={{ marginBottom: 14 }}>
         {p.logo
-          ? <img src={p.logo} alt="Logo" style={{ maxHeight: 60, maxWidth: 180, objectFit: "contain", border: "1px solid " + BRAND.line, borderRadius: 8, padding: 4, background: "#fff" }} />
+          ? <img src={p.logo} alt={t("Logo")} style={{ maxHeight: 60, maxWidth: 180, objectFit: "contain", border: "1px solid " + BRAND.line, borderRadius: 8, padding: 4, background: "#fff" }} />
           : <div style={{ width: 60, height: 60, background: BRAND.gold, borderRadius: 10, display: "flex", alignItems: "center", justifyContent: "center", fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 700, fontSize: 24, color: BRAND.navy }}>{initialsOf(p.name)}</div>}
         <div className="flex gap-2 flex-wrap">
-          <Btn small kind="ghost" onClick={() => logoRef.current && logoRef.current.click()}>{p.logo ? "Change logo" : "Upload logo"}</Btn>
-          {p.logo && <Btn small kind="ghost" onClick={() => setP("logo", "")}>Remove</Btn>}
+          <Btn small kind="ghost" onClick={() => logoRef.current && logoRef.current.click()}>{p.logo ? t("Change logo") : t("Upload logo")}</Btn>
+          {p.logo && <Btn small kind="ghost" onClick={() => setP("logo", "")}>{t("Remove")}</Btn>}
         </div>
         <input ref={logoRef} type="file" accept="image/*" style={{ display: "none" }} onChange={async (e) => {
           setErr(""); const f = e.target.files && e.target.files[0]; e.target.value = "";
@@ -3470,16 +3622,16 @@ function CompanyProfileCard({ s, setS }) {
         }} />
       </div>
       {err && <div style={{ color: BRAND.red, fontSize: 12.5, marginBottom: 10 }}>{err}</div>}
-      {row("name", "Company name", "Lone Star Remodeling LLC")}
-      {row("tag", "Tagline", "Licensed & Insured · Residential & Commercial")}
+      {row(t("name"), t("Company name"), t("Lone Star Remodeling LLC"))}
+      {row(t("tag"), t("Tagline"), t("Licensed & Insured · Residential & Commercial"))}
       <div className="grid md-grid-cols-2 gap-x-4">
-        {row("phone", "Phone", "(281) 000-0000")}
-        {row("email", "Email", "office@yourcompany.com")}
-        {row("site", "Website", "yourcompany.com")}
-        {row("signer", "Sign replies as", "First name", "Ends every client reply, e.g. '— Mike'.")}
+        {row(t("phone"), t("Phone"), "(281) 000-0000")}
+        {row(t("email"), t("Email"), t("office@yourcompany.com"))}
+        {row(t("site"), t("Website"), t("yourcompany.com"))}
+        {row(t("signer"), t("Sign replies as"), t("First name"), t("Ends every client reply, e.g. '— Mike'."))}
       </div>
-      {row("area", "Base / service area", "Katy, TX · Serving Greater Houston")}
-      {row("cities", "Cities served (optional)", "Houston · Katy · Sugar Land · Cypress", "Prints under your name on the quote, and tells the AI where you work.")}
+      {row(t("area"), t("Base / service area"), t("Katy, TX · Serving Greater Houston"))}
+      {row(t("cities"), t("Cities served (optional)"), t("Houston · Katy · Sugar Land · Cypress"), t("Prints under your name on the quote, and tells the AI where you work."))}
     </Card>
   );
 }
@@ -3524,11 +3676,11 @@ function ThumbtackSetup({ settings, onPatch, quotes, compact, onDismiss }) {
   return (
     <Card style={{ marginBottom: 14, borderTop: "4px solid " + BRAND.gold }}>
       <div className="flex items-center justify-between flex-wrap gap-2" style={{ marginBottom: 6 }}>
-        <h3 style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 22, fontWeight: 700, color: BRAND.navy, margin: 0 }}>CONNECT YOUR THUMBTACK LEADS</h3>
-        {onDismiss && <button onClick={onDismiss} style={{ background: "none", border: "none", color: BRAND.sub, fontSize: 12.5, textDecoration: "underline", cursor: "pointer" }}>I'll do this later</button>}
+        <h3 style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 22, fontWeight: 700, color: BRAND.navy, margin: 0 }}>{t("CONNECT YOUR THUMBTACK LEADS")}</h3>
+        {onDismiss && <button onClick={onDismiss} style={{ background: "none", border: "none", color: BRAND.sub, fontSize: 12.5, textDecoration: "underline", cursor: "pointer" }}>{t("I'll do this later")}</button>}
       </div>
-      <div style={{ fontSize: 13, color: BRAND.sub, marginBottom: 12 }}>Every new Thumbtack lead becomes an AI-drafted quote with a reply written for the customer — usually within 5 minutes. Takes about 5 minutes to set up. Works for Angi, HomeAdvisor, Yelp and Bark lead emails too.</div>
-      {lastLead && <div style={{ background: "#E8F4EC", color: BRAND.green, borderRadius: 8, padding: "8px 12px", fontSize: 13, fontWeight: 700, marginBottom: 10 }}>✅ Connected — last lead filed {fmtDate(lastLead.createdAt)} ({lastLead.quoteNo}).</div>}
+      <div style={{ fontSize: 13, color: BRAND.sub, marginBottom: 12 }}>{t("Every new Thumbtack lead becomes an AI-drafted quote with a reply written for the customer — usually within 5 minutes. Takes about 5 minutes to set up. Works for Angi, HomeAdvisor, Yelp and Bark lead emails too.")}</div>
+      {lastLead && <div style={{ background: "#E8F4EC", color: BRAND.green, borderRadius: 8, padding: "8px 12px", fontSize: 13, fontWeight: 700, marginBottom: 10 }}>{t("✅ Connected — last lead filed")} {fmtDate(lastLead.createdAt)} ({lastLead.quoteNo}).</div>}
 
       <div style={box}>
         {head(1, "How do you want to answer new leads?")}
@@ -3541,52 +3693,52 @@ function ThumbtackSetup({ settings, onPatch, quotes, compact, onDismiss }) {
             </button>
           ))}
         </div>
-        <div style={{ fontSize: 11.5, color: BRAND.sub, marginTop: 6 }}>You can change this any time in Settings.</div>
+        <div style={{ fontSize: 11.5, color: BRAND.sub, marginTop: 6 }}>{t("You can change this any time in Settings.")}</div>
       </div>
 
       {(step >= 2 || !compact) && <React.Fragment>
         <div style={box}>
           {head(2, "Have Thumbtack email you every new lead")}
           <ol style={{ paddingLeft: 18, margin: 0 }}>
-            <li style={li}>In the Thumbtack Pro app or thumbtack.com, open <strong>Settings → Notifications</strong>.</li>
-            <li style={li}>Turn <strong>Email</strong> on for <strong>new leads</strong> and <strong>new messages</strong>.</li>
-            <li style={li}>Check the email on your Thumbtack account is a <strong>Gmail</strong> address. If it's a business address, forward it to a Gmail (or change it in Thumbtack's account settings).</li>
+            <li style={li}>{t("In the Thumbtack Pro app or thumbtack.com, open")} <strong>{t("Settings → Notifications")}</strong>.</li>
+            <li style={li}>{t("Turn")} <strong>{t("Email")}</strong> {t("on for")} <strong>{t("new leads")}</strong> {t("and")} <strong>{t("new messages")}</strong>.</li>
+            <li style={li}>{t("Check the email on your Thumbtack account is a")} <strong>{t("Gmail")}</strong> {t("address. If it's a business address, forward it to a Gmail (or change it in Thumbtack's account settings).")}</li>
           </ol>
         </div>
 
         <div style={box}>
           {head(3, "Connect your Gmail (one-time, about 3 minutes)")}
           <ol style={{ paddingLeft: 18, margin: "0 0 10px" }}>
-            <li style={li}>Tap <strong>Copy my lead script</strong> — it's already filled in with your company's private key.</li>
-            <li style={li}>Tap <strong>Open Google Apps Script</strong>, signed in to that same Gmail. A blank project opens.</li>
-            <li style={li}>Select everything in the editor, delete it, and <strong>paste</strong>. Click the <strong>💾 Save</strong> icon.</li>
-            <li style={li}>In the box next to <strong>Debug</strong>, pick <strong>setup</strong>, then click <strong>▶ Run</strong>.</li>
-            <li style={li}>Google asks for permission: choose your account → <strong>Advanced</strong> → <strong>Go to project (unsafe)</strong> → <strong>Allow</strong>. (It's "unsafe" only because it's your own private script, not a published app.)</li>
+            <li style={li}>{t("Tap")} <strong>{t("Copy my lead script")}</strong> {t("— it's already filled in with your company's private key.")}</li>
+            <li style={li}>{t("Tap")} <strong>{t("Open Google Apps Script")}</strong>{t(", signed in to that same Gmail. A blank project opens.")}</li>
+            <li style={li}>{t("Select everything in the editor, delete it, and")} <strong>{t("paste")}</strong>{t(". Click the")} <strong>{t("💾 Save")}</strong> {t("icon.")}</li>
+            <li style={li}>{t("In the box next to")} <strong>{t("Debug")}</strong>{t(", pick")} <strong>{t("setup")}</strong>{t(", then click")} <strong>{t("▶ Run")}</strong>.</li>
+            <li style={li}>{t("Google asks for permission: choose your account →")} <strong>{t("Advanced")}</strong> → <strong>{t("Go to project (unsafe)")}</strong> → <strong>{t("Allow")}</strong>{t(". (It's \"unsafe\" only because it's your own private script, not a published app.)")}</li>
           </ol>
           <div className="flex gap-2 flex-wrap">
-            <Btn small kind="gold" disabled={busy} onClick={copyScript}>{copied === "script" ? "✓ Copied — now open Apps Script" : busy ? "Preparing…" : "📋 Copy my lead script"}</Btn>
-            <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener" style={{ textDecoration: "none" }}><Btn small kind="ghost">Open Google Apps Script ↗</Btn></a>
+            <Btn small kind="gold" disabled={busy} onClick={copyScript}>{copied === "script" ? t("✓ Copied — now open Apps Script") : busy ? t("Preparing…") : t("📋 Copy my lead script")}</Btn>
+            <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener" style={{ textDecoration: "none" }}><Btn small kind="ghost">{t("Open Google Apps Script ↗")}</Btn></a>
           </div>
           {err && <div style={{ color: BRAND.red, fontSize: 12.5, marginTop: 6 }}>{err}</div>}
-          <div style={{ fontSize: 11.5, color: BRAND.sub, marginTop: 8 }}>Within a few seconds the log says "✅ CONNECTED" — then you can close the page; it checks every 5 minutes in the background. Easiest on a computer: Google's script editor is hard to use on a phone. Leads show up on your dashboard with an AI-DRAFTED tag and a phone alert. To stop it later, run <strong>stopConnector</strong> in the same project.</div>
+          <div style={{ fontSize: 11.5, color: BRAND.sub, marginTop: 8 }}>{t("Within a few seconds the log says \"✅ CONNECTED\" — then you can close the page; it checks every 5 minutes in the background. Easiest on a computer: Google's script editor is hard to use on a phone. Leads show up on your dashboard with an AI-DRAFTED tag and a phone alert. To stop it later, run")} <strong>{t("stopConnector")}</strong> {t("in the same project.")}</div>
         </div>
 
         {mode === "auto" && <div style={box}>
           {head(4, "Turn on Thumbtack's instant reply")}
-          <div style={li}>Thumbtack can answer every lead the moment it arrives. In Thumbtack, open <strong>Settings</strong> and look for <strong>Instant response</strong> (sometimes called auto-reply or saved replies), turn it on, and paste this message:</div>
+          <div style={li}>{t("Thumbtack can answer every lead the moment it arrives. In Thumbtack, open")} <strong>{t("Settings")}</strong> {t("and look for")} <strong>{t("Instant response")}</strong> {t("(sometimes called auto-reply or saved replies), turn it on, and paste this message:")}</div>
           <div style={{ background: "#F4F7FB", border: "1px solid " + BRAND.line, borderRadius: 8, padding: 10, fontSize: 13, whiteSpace: "pre-wrap", margin: "6px 0" }}>{instant}</div>
-          <Btn small kind="ghost" onClick={() => copy(instant, "instant")}>{copied === "instant" ? "✓ Copied" : "Copy message"}</Btn>
-          <div style={{ fontSize: 11.5, color: BRAND.sub, marginTop: 6 }}>Then send the full AI quote reply from the lead in S-I-Quotespro (one tap: Copy & open this lead).</div>
+          <Btn small kind="ghost" onClick={() => copy(instant, "instant")}>{copied === "instant" ? t("✓ Copied") : t("Copy message")}</Btn>
+          <div style={{ fontSize: 11.5, color: BRAND.sub, marginTop: 6 }}>{t("Then send the full AI quote reply from the lead in S-I-Quotespro (one tap: Copy & open this lead).")}</div>
         </div>}
 
         {!compact && fullKey && <details style={{ fontSize: 12.5, color: BRAND.sub }}>
-          <summary style={{ cursor: "pointer" }}>Advanced: endpoint and key</summary>
-          <div style={{ marginTop: 6 }}>ENDPOINT: <code>{endpoint}</code></div>
-          <div>COMPANY_KEY: <code style={{ wordBreak: "break-all" }}>{fullKey}</code></div>
-          <div style={{ marginTop: 6 }}><Btn small kind="ghost" onClick={async () => { if (window.confirm("Make a new key? Your current lead script stops working until you copy the new script and run setup again.")) await onPatch({ ingestKey: randomKey() }); }}>Make a new key</Btn></div>
+          <summary style={{ cursor: "pointer" }}>{t("Advanced: endpoint and key")}</summary>
+          <div style={{ marginTop: 6 }}>{t("ENDPOINT:")} <code>{endpoint}</code></div>
+          <div>{t("COMPANY_KEY:")} <code style={{ wordBreak: "break-all" }}>{fullKey}</code></div>
+          <div style={{ marginTop: 6 }}><Btn small kind="ghost" onClick={async () => { if (window.confirm("Make a new key? Your current lead script stops working until you copy the new script and run setup again.")) await onPatch({ ingestKey: randomKey() }); }}>{t("Make a new key")}</Btn></div>
         </details>}
 
-        {onDismiss && <div style={{ marginTop: 10 }}><Btn kind="gold" onClick={async () => { await onPatch({ leadSetup: { done: true, at: new Date().toISOString() } }); onDismiss(true); }}>I've connected it — done</Btn></div>}
+        {onDismiss && <div style={{ marginTop: 10 }}><Btn kind="gold" onClick={async () => { await onPatch({ leadSetup: { done: true, at: new Date().toISOString() } }); onDismiss(true); }}>{t("I've connected it — done")}</Btn></div>}
       </React.Fragment>}
     </Card>
   );
@@ -3636,28 +3788,28 @@ function ReviewModal({ me, onClose, notify }) {
   return (
     <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(11,31,58,0.6)", zIndex: 60, display: "flex", alignItems: "center", justifyContent: "center", padding: 16, overflowY: "auto" }}>
       <div onClick={(e) => e.stopPropagation()} style={{ background: "#fff", borderRadius: 14, padding: 22, width: "100%", maxWidth: 460, maxHeight: "92vh", overflowY: "auto" }}>
-        <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 25, fontWeight: 700, color: BRAND.navy }}>{done ? "THANK YOU!" : "HOW IS " + PRODUCT.toUpperCase() + " WORKING FOR YOU?"}</div>
+        <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 25, fontWeight: 700, color: BRAND.navy }}>{done ? t("THANK YOU!") : "HOW IS " + PRODUCT.toUpperCase() + " WORKING FOR YOU?"}</div>
         {done ? (
           <>
-            <p style={{ fontSize: 14, color: BRAND.sub, margin: "8px 0 16px" }}>Your review was sent. It may appear on s-i-quotespro.com after a quick check. Thanks for helping other contractors decide.</p>
-            <Btn onClick={onClose}>Close</Btn>
+            <p style={{ fontSize: 14, color: BRAND.sub, margin: "8px 0 16px" }}>{t("Your review was sent. It may appear on s-i-quotespro.com after a quick check. Thanks for helping other contractors decide.")}</p>
+            <Btn onClick={onClose}>{t("Close")}</Btn>
           </>
         ) : (
           <>
-            <div className="flex gap-1" style={{ margin: "12px 0 14px" }} role="radiogroup" aria-label="Rating">
+            <div className="flex gap-1" style={{ margin: "12px 0 14px" }} role="radiogroup" aria-label={t("Rating")}>
               {[1, 2, 3, 4, 5].map((n) => (
                 <button key={n} aria-label={n + " stars"} onClick={() => setRating(n)} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 38, lineHeight: 1, color: n <= rating ? BRAND.gold : BRAND.line, padding: 2 }}>★</button>
               ))}
             </div>
-            <Field label="Your review"><textarea style={Object.assign({}, inputStyle, { minHeight: 100 })} value={text} onChange={(e) => setText(e.target.value)} placeholder="What do you like? What has it helped with? What could be better?" /></Field>
+            <Field label={t("Your review")}><textarea style={Object.assign({}, inputStyle, { minHeight: 100 })} value={text} onChange={(e) => setText(e.target.value)} placeholder={t("What do you like? What has it helped with? What could be better?")} /></Field>
             <div className="grid grid-cols-2 gap-x-3">
-              <Field label="Name to show"><input style={inputStyle} value={name} onChange={(e) => setName(e.target.value)} /></Field>
-              <Field label="City (optional)"><input style={inputStyle} value={city} onChange={(e) => setCity(e.target.value)} placeholder="Katy, TX" /></Field>
+              <Field label={t("Name to show")}><input style={inputStyle} value={name} onChange={(e) => setName(e.target.value)} /></Field>
+              <Field label={t("City (optional)")}><input style={inputStyle} value={city} onChange={(e) => setCity(e.target.value)} placeholder={t("Katy, TX")} /></Field>
             </div>
-            <label className="flex items-center gap-2" style={{ fontSize: 13.5, marginBottom: 8 }}><input type="checkbox" checked={showCompany} onChange={(e) => setShowCompany(e.target.checked)} /> Show my company name ({COMPANY.name})</label>
-            <label className="flex items-start gap-2" style={{ fontSize: 13.5, marginBottom: 14 }}><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} style={{ marginTop: 3 }} /> {PRODUCT} may show this review, my name and city on its website.</label>
-            <div className="flex gap-2"><Btn kind="gold" disabled={busy || text.trim().length < 10 || !consent} onClick={send}>{busy ? "Sending…" : "Send review"}</Btn><Btn kind="ghost" onClick={onClose}>Not now</Btn></div>
-            <p style={{ fontSize: 12, color: BRAND.sub, marginTop: 10 }}>Honest reviews only, good or bad. We never edit what you write.</p>
+            <label className="flex items-center gap-2" style={{ fontSize: 13.5, marginBottom: 8 }}><input type="checkbox" checked={showCompany} onChange={(e) => setShowCompany(e.target.checked)} /> {t("Show my company name (")}{COMPANY.name})</label>
+            <label className="flex items-start gap-2" style={{ fontSize: 13.5, marginBottom: 14 }}><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} style={{ marginTop: 3 }} /> {PRODUCT} {t("may show this review, my name and city on its website.")}</label>
+            <div className="flex gap-2"><Btn kind="gold" disabled={busy || text.trim().length < 10 || !consent} onClick={send}>{busy ? t("Sending…") : t("Send review")}</Btn><Btn kind="ghost" onClick={onClose}>{t("Not now")}</Btn></div>
+            <p style={{ fontSize: 12, color: BRAND.sub, marginTop: 10 }}>{t("Honest reviews only, good or bad. We never edit what you write.")}</p>
           </>
         )}
       </div>
@@ -3677,19 +3829,19 @@ function MessagesAdmin({ notify }) {
   return (
     <Card style={{ marginBottom: 16 }}>
       <div className="flex items-center justify-between flex-wrap gap-2">
-        <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 19, fontWeight: 700, color: BRAND.navy }}>WEBSITE MESSAGES {open.length ? <span style={PILL("#FBF3DE", BRAND.amber)}>{open.length} to answer</span> : null}</div>
-        <div style={{ fontSize: 13, color: BRAND.sub }}>From the contact form on s-i-quotespro.com</div>
+        <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 19, fontWeight: 700, color: BRAND.navy }}>{t("WEBSITE MESSAGES")} {open.length ? <span style={PILL("#FBF3DE", BRAND.amber)}>{open.length} {t("to answer")}</span> : null}</div>
+        <div style={{ fontSize: 13, color: BRAND.sub }}>{t("From the contact form on s-i-quotespro.com")}</div>
       </div>
-      {list.length === 0 && <p style={{ fontSize: 13.5, color: BRAND.sub, marginTop: 8 }}>No messages yet.</p>}
+      {list.length === 0 && <p style={{ fontSize: 13.5, color: BRAND.sub, marginTop: 8 }}>{t("No messages yet.")}</p>}
       {list.map((m) => (
         <div key={m.id} style={{ borderTop: `1px solid ${BRAND.line}`, padding: "10px 0", opacity: m.done ? 0.55 : 1 }}>
           <div className="flex justify-between flex-wrap gap-2"><b>{m.name}{m.company ? ", " + m.company : ""}</b><span style={{ fontSize: 12.5, color: BRAND.sub }}>{fmtDay(m.at)}{m.topic ? " · " + m.topic : ""}</span></div>
           <div style={{ fontSize: 14.5, margin: "4px 0", whiteSpace: "pre-wrap" }}>{m.message}</div>
           <div style={{ fontSize: 12.5, color: BRAND.sub }}>{m.email}{m.phone ? " · " + m.phone : ""}</div>
           <div className="flex gap-2 flex-wrap mt-2">
-            <a href={"mailto:" + m.email + "?subject=" + encodeURIComponent("Re: your message to S-I-Quotespro")} style={{ textDecoration: "none" }}><Btn small kind="gold">Reply by email</Btn></a>
-            {m.phone && <a href={"tel:" + String(m.phone).replace(/[^\d+]/g, "")} style={{ textDecoration: "none" }}><Btn small kind="ghost">Call</Btn></a>}
-            <Btn small kind="ghost" disabled={busy === m.id} onClick={() => mark(m, !m.done)}>{m.done ? "Reopen" : "Mark answered"}</Btn>
+            <a href={"mailto:" + m.email + "?subject=" + encodeURIComponent("Re: your message to S-I-Quotespro")} style={{ textDecoration: "none" }}><Btn small kind="gold">{t("Reply by email")}</Btn></a>
+            {m.phone && <a href={"tel:" + String(m.phone).replace(/[^\d+]/g, "")} style={{ textDecoration: "none" }}><Btn small kind="ghost">{t("Call")}</Btn></a>}
+            <Btn small kind="ghost" disabled={busy === m.id} onClick={() => mark(m, !m.done)}>{m.done ? t("Reopen") : t("Mark answered")}</Btn>
           </div>
         </div>
       ))}
@@ -3704,7 +3856,7 @@ function ReviewsAdmin({ notify }) {
   const [hideFor, setHideFor] = useState("");
   const load = async () => { try { setList((await adminCall("reviews")).reviews); } catch (e) { setList([]); notify(e.message); } };
   useEffect(() => { load(); }, []);
-  const act = async (id, status, reason) => { setBusy(id); try { await adminCall("moderateReview", { id, status, reason }); await load(); notify(status === "published" ? "Published on the website" : "Hidden"); } catch (e) { notify(e.message); } setBusy(""); setHideFor(""); };
+  const act = async (id, status, reason) => { setBusy(id); try { await adminCall("moderateReview", { id, status, reason }); await load(); notify(status === "published" ? t("Published on the website") : t("Hidden")); } catch (e) { notify(e.message); } setBusy(""); setHideFor(""); };
   if (!list) return null;
   const pending = list.filter((r) => r.status === "pending").length;
   const pub = list.filter((r) => r.status === "published");
@@ -3712,27 +3864,27 @@ function ReviewsAdmin({ notify }) {
   return (
     <Card style={{ marginBottom: 16 }}>
       <div className="flex items-center justify-between flex-wrap gap-2">
-        <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 19, fontWeight: 700, color: BRAND.navy }}>REVIEWS {pending ? <span style={PILL("#FBF3DE", BRAND.amber)}>{pending} waiting</span> : null}</div>
-        <div style={{ fontSize: 13, color: BRAND.sub }}>On the website: {pub.length} · average {avg}★</div>
+        <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 19, fontWeight: 700, color: BRAND.navy }}>{t("REVIEWS")} {pending ? <span style={PILL("#FBF3DE", BRAND.amber)}>{pending} {t("waiting")}</span> : null}</div>
+        <div style={{ fontSize: 13, color: BRAND.sub }}>{t("On the website:")} {pub.length} {t("· average")} {avg}★</div>
       </div>
-      {list.length === 0 && <p style={{ fontSize: 13.5, color: BRAND.sub, marginTop: 8 }}>No reviews yet. Contractors can leave one from the Help button in the app; the app also asks owners after their 5th quote.</p>}
+      {list.length === 0 && <p style={{ fontSize: 13.5, color: BRAND.sub, marginTop: 8 }}>{t("No reviews yet. Contractors can leave one from the Help button in the app; the app also asks owners after their 5th quote.")}</p>}
       {list.map((r) => (
         <div key={r.id} style={{ borderTop: `1px solid ${BRAND.line}`, padding: "10px 0", opacity: r.status === "hidden" ? 0.55 : 1 }}>
           <div className="flex justify-between flex-wrap gap-2">
             <div style={{ color: BRAND.gold, fontSize: 17, letterSpacing: 1 }}>{"★".repeat(r.rating)}<span style={{ color: BRAND.line }}>{"★".repeat(5 - r.rating)}</span></div>
-            <span style={PILL(r.status === "published" ? "#D7EEDF" : r.status === "hidden" ? "#ECEEF1" : "#FBF3DE", r.status === "published" ? BRAND.green : r.status === "hidden" ? BRAND.sub : BRAND.amber)}>{r.status === "hidden" ? "Hidden · " + r.hiddenReason : r.status === "published" ? "On website" : "Waiting"}</span>
+            <span style={PILL(r.status === "published" ? "#D7EEDF" : r.status === "hidden" ? "#ECEEF1" : "#FBF3DE", r.status === "published" ? BRAND.green : r.status === "hidden" ? BRAND.sub : BRAND.amber)}>{r.status === "hidden" ? "Hidden · " + r.hiddenReason : r.status === "published" ? t("On website") : t("Waiting")}</span>
           </div>
           <div style={{ fontSize: 14.5, margin: "4px 0", whiteSpace: "pre-wrap" }}>"{r.text}"</div>
           <div style={{ fontSize: 12.5, color: BRAND.sub }}>{r.name}{r.company ? ", " + r.company : ""}{r.city ? " · " + r.city : ""} · {fmtDay(r.at)} · {r.email}</div>
           <div className="flex gap-2 flex-wrap mt-2">
-            {r.status !== "published" && <Btn small kind="gold" disabled={!!busy} onClick={() => act(r.id, "published")}>Publish on website</Btn>}
+            {r.status !== "published" && <Btn small kind="gold" disabled={!!busy} onClick={() => act(r.id, "published")}>{t("Publish on website")}</Btn>}
             {r.status !== "hidden" && (hideFor === r.id
               ? ["spam", "offensive", "private info", "not about S-I-Quotespro", "duplicate", "asked to remove"].map((why) => <Btn key={why} small kind="ghost" disabled={!!busy} onClick={() => act(r.id, "hidden", why)}>{why}</Btn>)
-              : <Btn small kind="ghost" disabled={!!busy} onClick={() => setHideFor(r.id)}>Hide…</Btn>)}
+              : <Btn small kind="ghost" disabled={!!busy} onClick={() => setHideFor(r.id)}>{t("Hide…")}</Btn>)}
           </div>
         </div>
       ))}
-      <p style={{ fontSize: 12, color: BRAND.sub, marginTop: 8 }}>Publish every genuine review, including critical ones. US law (FTC rule on consumer reviews) doesn't allow hiding reviews just because they're negative; hide only for the reasons listed.</p>
+      <p style={{ fontSize: 12, color: BRAND.sub, marginTop: 8 }}>{t("Publish every genuine review, including critical ones. US law (FTC rule on consumer reviews) doesn't allow hiding reviews just because they're negative; hide only for the reasons listed.")}</p>
     </Card>
   );
 }
@@ -3746,34 +3898,33 @@ function HelpModal({ me, onClose, notify, onReview }) {
   return (
     <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(11,31,58,0.55)", zIndex: 60, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
       <div onClick={(e) => e.stopPropagation()} style={{ background: "#fff", borderRadius: 14, padding: 22, width: "100%", maxWidth: 440 }}>
-        <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 24, fontWeight: 700, color: BRAND.navy }}>NEED A HAND?</div>
-        <div style={{ background: BRAND.paper, borderRadius: 10, padding: "10px 12px", margin: "10px 0 14px", fontSize: 14 }}>
-          Your Support ID: <strong style={{ fontSize: 18, letterSpacing: "0.08em", color: BRAND.navy }}>{sid}</strong>
-          <div style={{ fontSize: 12, color: BRAND.sub }}>Read this to us when you call, so we can find your account fast.</div>
+        <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 24, fontWeight: 700, color: BRAND.navy }}>{t("NEED A HAND?")}</div>
+        <div style={{ background: BRAND.paper, borderRadius: 10, padding: "10px 12px", margin: "10px 0 14px", fontSize: 14 }}>{t("Your Support ID:")} <strong style={{ fontSize: 18, letterSpacing: "0.08em", color: BRAND.navy }}>{sid}</strong>
+          <div style={{ fontSize: 12, color: BRAND.sub }}>{t("Read this to us when you call, so we can find your account fast.")}</div>
         </div>
         <div className="flex gap-2 flex-wrap mb-4">
-          <a href={"tel:" + SUPPORT.phone.replace(/[^\d+]/g, "")} style={{ textDecoration: "none" }}><Btn kind="gold">Call {SUPPORT.phone}</Btn></a>
-          <a href={"mailto:" + SUPPORT.email + "?subject=" + encodeURIComponent("Help — Support ID " + sid)} style={{ textDecoration: "none" }}><Btn kind="ghost">Email us</Btn></a>
-          {onReview && <Btn kind="ghost" onClick={onReview}>★ Leave a review</Btn>}
+          <a href={"tel:" + SUPPORT.phone.replace(/[^\d+]/g, "")} style={{ textDecoration: "none" }}><Btn kind="gold">{t("Call")} {SUPPORT.phone}</Btn></a>
+          <a href={"mailto:" + SUPPORT.email + "?subject=" + encodeURIComponent("Help — Support ID " + sid)} style={{ textDecoration: "none" }}><Btn kind="ghost">{t("Email us")}</Btn></a>
+          {onReview && <Btn kind="ghost" onClick={onReview}>{t("★ Leave a review")}</Btn>}
         </div>
         {sent ? (
-          <p style={{ fontSize: 14, color: BRAND.green }}>Got it — we've been notified and will get back to you shortly.</p>
+          <p style={{ fontSize: 14, color: BRAND.green }}>{t("Got it — we've been notified and will get back to you shortly.")}</p>
         ) : (
           <>
-            <Field label="Or send us a message"><textarea style={Object.assign({}, inputStyle, { minHeight: 90 })} value={msg} onChange={(e) => setMsg(e.target.value)} placeholder="What's going on? e.g. my Thumbtack leads aren't showing up" /></Field>
-            <Field label="Best number to call you back (optional)"><input style={inputStyle} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="(555) 555-5555" /></Field>
+            <Field label={t("Or send us a message")}><textarea style={Object.assign({}, inputStyle, { minHeight: 90 })} value={msg} onChange={(e) => setMsg(e.target.value)} placeholder={t("What's going on? e.g. my Thumbtack leads aren't showing up")} /></Field>
+            <Field label={t("Best number to call you back (optional)")}><input style={inputStyle} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="(555) 555-5555" /></Field>
             <div className="flex gap-2">
               <Btn disabled={busy || msg.trim().length < 3} onClick={async () => {
                 setBusy(true);
                 try { await adminCall("help", { message: msg, phone }); setSent(true); }
                 catch (e) { notify(e.message); }
                 setBusy(false);
-              }}>{busy ? "Sending…" : "Send"}</Btn>
-              <Btn kind="ghost" onClick={onClose}>Close</Btn>
+              }}>{busy ? t("Sending…") : t("Send")}</Btn>
+              <Btn kind="ghost" onClick={onClose}>{t("Close")}</Btn>
             </div>
           </>
         )}
-        {sent && <div className="mt-3"><Btn kind="ghost" onClick={onClose}>Close</Btn></div>}
+        {sent && <div className="mt-3"><Btn kind="ghost" onClick={onClose}>{t("Close")}</Btn></div>}
       </div>
     </div>
   );
@@ -3781,16 +3932,16 @@ function HelpModal({ me, onClose, notify, onReview }) {
 
 const PILL = (bg, color) => ({ background: bg, color, padding: "2px 9px", borderRadius: 99, fontSize: 11.5, fontWeight: 700, whiteSpace: "nowrap" });
 function planPill(c) {
-  if (c.suspended) return <span style={PILL("#F9E5E3", BRAND.red)}>On hold</span>;
+  if (c.suspended) return <span style={PILL("#F9E5E3", BRAND.red)}>{t("On hold")}</span>;
   if (c.hasCard) {
     const st = c.billingStatus;
-    if (st === "active") return <span style={PILL("#D7EEDF", BRAND.green)}>Paying · {PLAN_LABEL[c.plan] || c.plan}</span>;
-    if (st === "trialing") return <span style={PILL("#E4EBF6", BRAND.navySoft)}>Trial + card · {PLAN_LABEL[c.plan] || c.plan}</span>;
+    if (st === "active") return <span style={PILL("#D7EEDF", BRAND.green)}>{t("Paying ·")} {PLAN_LABEL[c.plan] || c.plan}</span>;
+    if (st === "trialing") return <span style={PILL("#E4EBF6", BRAND.navySoft)}>{t("Trial + card ·")} {PLAN_LABEL[c.plan] || c.plan}</span>;
     return <span style={PILL("#F9E5E3", BRAND.red)}>{BILL_STATUS[st] || st}</span>;
   }
   const left = Math.ceil((new Date(c.trialEnds).getTime() - Date.now()) / 864e5);
-  if (c.trialQuotesUsed >= 7) return <span style={PILL("#F9E5E3", BRAND.red)}>7 free quotes used · needs plan</span>;
-  return left > 0 ? <span style={PILL("#FBF3DE", BRAND.amber)}>Trial · {c.trialQuotesUsed || 0}/7 quotes · {left}d left</span> : <span style={PILL("#ECEEF1", BRAND.sub)}>Trial ended</span>;
+  if (c.trialQuotesUsed >= 7) return <span style={PILL("#F9E5E3", BRAND.red)}>{t("7 free quotes used · needs plan")}</span>;
+  return left > 0 ? <span style={PILL("#FBF3DE", BRAND.amber)}>{t("Trial ·")} {c.trialQuotesUsed || 0}{t("/7 quotes ·")} {left}{t("d left")}</span> : <span style={PILL("#ECEEF1", BRAND.sub)}>{t("Trial ended")}</span>;
 }
 
 function SystemHealth({ notify }) {
@@ -3800,9 +3951,9 @@ function SystemHealth({ notify }) {
   const [showFixed, setShowFixed] = useState(false);
   const load = async () => { try { setD(await adminCall("ops")); } catch (e) { setD({ error: e.message }); } };
   useEffect(() => { load(); const t = setInterval(() => { if (document.visibilityState === "visible") load(); }, 60e3); return () => clearInterval(t); }, []);
-  const run = async () => { setBusy("run"); try { const r = await adminCall("runHealth"); setD((x) => Object.assign({}, x, { health: r.health })); notify(r.health.ok ? "All checks passed" : "Some checks are failing"); } catch (e) { notify(e.message); } setBusy(""); };
-  const fix = async (fp) => { setBusy(fp); try { await adminCall("resolveError", { fp }); await load(); notify("Marked as fixed — you'll be alerted if it comes back"); } catch (e) { notify(e.message); } setBusy(""); };
-  if (!d) return <Card style={{ marginBottom: 16 }}><p style={{ color: BRAND.sub }}>Checking system health…</p></Card>;
+  const run = async () => { setBusy("run"); try { const r = await adminCall("runHealth"); setD((x) => Object.assign({}, x, { health: r.health })); notify(r.health.ok ? t("All checks passed") : t("Some checks are failing")); } catch (e) { notify(e.message); } setBusy(""); };
+  const fix = async (fp) => { setBusy(fp); try { await adminCall("resolveError", { fp }); await load(); notify(t("Marked as fixed — you'll be alerted if it comes back")); } catch (e) { notify(e.message); } setBusy(""); };
+  if (!d) return <Card style={{ marginBottom: 16 }}><p style={{ color: BRAND.sub }}>{t("Checking system health…")}</p></Card>;
   const h = d.health, errs = (d.errors || []);
   const openErrs = errs.filter((e) => !e.resolved);
   const shown = showFixed ? errs : openErrs;
@@ -3813,13 +3964,13 @@ function SystemHealth({ notify }) {
       <div className="flex items-center justify-between flex-wrap gap-2">
         <div className="flex items-center gap-2">
           <span style={{ width: 12, height: 12, borderRadius: 99, background: tone, display: "inline-block", boxShadow: `0 0 0 4px ${tone}22` }} />
-          <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 21, fontWeight: 700, color: BRAND.navy }}>SYSTEM HEALTH · {label.toUpperCase()}</div>
+          <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 21, fontWeight: 700, color: BRAND.navy }}>{t("SYSTEM HEALTH ·")} {label.toUpperCase()}</div>
         </div>
-        <div className="flex gap-2"><Btn small kind="ghost" disabled={!!busy} onClick={run}>{busy === "run" ? "Checking…" : "Run check now"}</Btn></div>
+        <div className="flex gap-2"><Btn small kind="ghost" disabled={!!busy} onClick={run}>{busy === "run" ? t("Checking…") : t("Run check now")}</Btn></div>
       </div>
       {d.error && <p style={{ color: BRAND.red, fontSize: 13, marginTop: 8 }}>{d.error}</p>}
       {h && <>
-        <div style={{ fontSize: 12.5, color: BRAND.sub, margin: "6px 0 10px" }}>Last checked {ago(h.at)}{h.failingSince ? " · failing since " + fmtDay(h.failingSince) : ""}. Checks run every 30 minutes; you get a phone alert and email when something breaks or recovers.</div>
+        <div style={{ fontSize: 12.5, color: BRAND.sub, margin: "6px 0 10px" }}>{t("Last checked")} {ago(h.at)}{h.failingSince ? " · failing since " + fmtDay(h.failingSince) : ""}{t(". Checks run every 30 minutes; you get a phone alert and email when something breaks or recovers.")}</div>
         <div className="grid gap-2" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))" }}>
           {(h.checks || []).map((c) => (
             <div key={c.name} style={{ border: `1px solid ${c.ok ? BRAND.line : BRAND.red}`, background: c.ok ? "#fff" : "#F9E5E3", borderRadius: 8, padding: "8px 10px" }}>
@@ -3830,26 +3981,26 @@ function SystemHealth({ notify }) {
         </div>
       </>}
       <div className="flex items-center justify-between flex-wrap gap-2" style={{ marginTop: 14 }}>
-        <div style={{ fontSize: 12, fontWeight: 700, color: BRAND.sub, letterSpacing: "0.06em" }}>ERRORS SEEN BY USERS AND THE SERVER</div>
-        {errs.length > openErrs.length && <button onClick={() => setShowFixed(!showFixed)} style={{ background: "none", border: "none", color: BRAND.navySoft, fontSize: 12.5, cursor: "pointer" }}>{showFixed ? "Hide fixed" : "Show fixed (" + (errs.length - openErrs.length) + ")"}</button>}
+        <div style={{ fontSize: 12, fontWeight: 700, color: BRAND.sub, letterSpacing: "0.06em" }}>{t("ERRORS SEEN BY USERS AND THE SERVER")}</div>
+        {errs.length > openErrs.length && <button onClick={() => setShowFixed(!showFixed)} style={{ background: "none", border: "none", color: BRAND.navySoft, fontSize: 12.5, cursor: "pointer" }}>{showFixed ? t("Hide fixed") : "Show fixed (" + (errs.length - openErrs.length) + ")"}</button>}
       </div>
-      {shown.length === 0 && <p style={{ fontSize: 13.5, color: BRAND.green, marginTop: 6 }}>No open errors.</p>}
+      {shown.length === 0 && <p style={{ fontSize: 13.5, color: BRAND.green, marginTop: 6 }}>{t("No open errors.")}</p>}
       {shown.map((e) => (
         <div key={e.fp} style={{ borderTop: `1px solid ${BRAND.line}`, padding: "9px 0", opacity: e.resolved ? 0.6 : 1 }}>
           <div className="flex items-start justify-between gap-2 flex-wrap">
             <div style={{ minWidth: 0, flex: 1 }}>
               <div style={{ fontSize: 14, fontWeight: 700, color: BRAND.ink, wordBreak: "break-word" }}>{e.message}</div>
-              <div style={{ fontSize: 12, color: BRAND.sub }}>{e.where} · {e.source} · {e.count}× · last {ago(e.lastSeen)}{e.lastCompany ? " · company " + e.lastCompany : ""}</div>
+              <div style={{ fontSize: 12, color: BRAND.sub }}>{e.where} · {e.source} · {e.count}{t("× · last")} {ago(e.lastSeen)}{e.lastCompany ? " · company " + e.lastCompany : ""}</div>
             </div>
             <div className="flex gap-2">
-              {e.stack && <Btn small kind="ghost" onClick={() => setOpen(open === e.fp ? "" : e.fp)}>{open === e.fp ? "Hide details" : "Details"}</Btn>}
-              {!e.resolved && <Btn small kind="ghost" disabled={!!busy} onClick={() => fix(e.fp)}>Mark fixed</Btn>}
+              {e.stack && <Btn small kind="ghost" onClick={() => setOpen(open === e.fp ? "" : e.fp)}>{open === e.fp ? t("Hide details") : t("Details")}</Btn>}
+              {!e.resolved && <Btn small kind="ghost" disabled={!!busy} onClick={() => fix(e.fp)}>{t("Mark fixed")}</Btn>}
             </div>
           </div>
           {open === e.fp && <pre style={{ fontSize: 11, background: BRAND.paper, padding: 10, borderRadius: 8, overflowX: "auto", whiteSpace: "pre-wrap", marginTop: 6 }}>{e.stack}{e.lastUrl ? "\n\nPage: " + e.lastUrl : ""}</pre>}
         </div>
       ))}
-      <p style={{ fontSize: 12, color: BRAND.sub, marginTop: 10 }}>To get these alerts on your phone, open the app on your phone and tap <b>Turn on alerts</b>.</p>
+      <p style={{ fontSize: 12, color: BRAND.sub, marginTop: 10 }}>{t("To get these alerts on your phone, open the app on your phone and tap")} <b>{t("Turn on alerts")}</b>.</p>
     </Card>
   );
 }
@@ -3859,15 +4010,15 @@ function ReferralMaker({ notify }) {
   const slug = name.toLowerCase().trim().replace(/\s+/g, "-").replace(/[^a-z0-9-]/g, "").slice(0, 30);
   const link = "https://www.s-i-quotespro.com/?start&ref=" + (slug || "yourname");
   const text = `Hey! Know a contractor or handyman? Have them check out S-I-Quotespro, the app I'm backing. It turns Thumbtack and Angi leads and job photos into professional quotes in minutes. 14 days free, and with my link they get 25% off their first month:\n${link}`;
-  const copy = async (t, msg) => { try { await navigator.clipboard.writeText(t); notify(msg); } catch { notify("Couldn't copy — select the text and copy it."); } };
+  const copy = async (t, msg) => { try { await navigator.clipboard.writeText(t); notify(msg); } catch { notify(t("Couldn't copy — select the text and copy it.")); } };
   return (
     <Card style={{ marginBottom: 16 }}>
-      <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 19, fontWeight: 700, color: BRAND.navy, marginBottom: 6 }}>MAKE A REFERRAL LINK</div>
-      <p style={{ fontSize: 13, color: BRAND.sub, marginBottom: 10 }}>Type the name of the friend who'll share it. Contractors who sign up with their link get 25% off their first month, and the friend earns $25 after that company's first paid month. You'll see "$25 reward due" here.</p>
+      <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 19, fontWeight: 700, color: BRAND.navy, marginBottom: 6 }}>{t("MAKE A REFERRAL LINK")}</div>
+      <p style={{ fontSize: 13, color: BRAND.sub, marginBottom: 10 }}>{t("Type the name of the friend who'll share it. Contractors who sign up with their link get 25% off their first month, and the friend earns $25 after that company's first paid month. You'll see \"$25 reward due\" here.")}</p>
       <div className="flex gap-2 flex-wrap items-center">
-        <input style={Object.assign({}, inputStyle, { maxWidth: 260 })} value={name} onChange={(e) => setName(e.target.value)} placeholder="Friend's name, e.g. Maria" />
-        <Btn small kind="gold" disabled={!slug} onClick={() => copy(link, "Link copied")}>Copy link</Btn>
-        <Btn small kind="ghost" disabled={!slug} onClick={() => copy(text, "Message copied — paste it in a text to " + name)}>Copy text message</Btn>
+        <input style={Object.assign({}, inputStyle, { maxWidth: 260 })} value={name} onChange={(e) => setName(e.target.value)} placeholder={t("Friend's name, e.g. Maria")} />
+        <Btn small kind="gold" disabled={!slug} onClick={() => copy(link, "Link copied")}>{t("Copy link")}</Btn>
+        <Btn small kind="ghost" disabled={!slug} onClick={() => copy(text, "Message copied — paste it in a text to " + name)}>{t("Copy text message")}</Btn>
       </div>
       <div style={{ fontSize: 13, color: BRAND.ink, marginTop: 8, wordBreak: "break-all" }}>{link}</div>
     </Card>
@@ -3900,11 +4051,11 @@ function AdminView({ notify, openCid }) {
   return (
     <div>
       <div className="flex items-center justify-between flex-wrap gap-2 mb-3">
-        <h2 style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 26, fontWeight: 700, color: BRAND.navy, letterSpacing: "0.03em" }}>{PRODUCT.toUpperCase()} ADMIN</h2>
-        <Btn kind="ghost" small onClick={load}>Refresh</Btn>
+        <h2 style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 26, fontWeight: 700, color: BRAND.navy, letterSpacing: "0.03em" }}>{PRODUCT.toUpperCase()} {t("ADMIN")}</h2>
+        <Btn kind="ghost" small onClick={load}>{t("Refresh")}</Btn>
       </div>
       {err && <Card style={{ borderColor: BRAND.red, color: BRAND.red, marginBottom: 12 }}>{err}</Card>}
-      {!data && !err && <p style={{ color: BRAND.sub }}>Loading every company…</p>}
+      {!data && !err && <p style={{ color: BRAND.sub }}>{t("Loading every company…")}</p>}
       <SystemHealth notify={notify} />
       <MessagesAdmin notify={notify} />
       <ReviewsAdmin notify={notify} />
@@ -3913,23 +4064,23 @@ function AdminView({ notify, openCid }) {
         <div className="grid gap-3 mb-4" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))" }}>
           {tiles.map(([l, n]) => <Card key={l} style={{ padding: 14 }}><div style={{ fontSize: 11.5, fontWeight: 700, color: BRAND.sub, letterSpacing: "0.06em", textTransform: "uppercase" }}>{l}</div><div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 30, fontWeight: 700, color: l.startsWith("Open") && n ? BRAND.red : l.startsWith("Referral") && n ? BRAND.green : BRAND.navy }}>{n}</div></Card>)}
         </div>
-        {data.testMode && <p style={{ fontSize: 12, color: BRAND.amber, marginBottom: 8 }}>Stripe is in TEST MODE.</p>}
+        {data.testMode && <p style={{ fontSize: 12, color: BRAND.amber, marginBottom: 8 }}>{t("Stripe is in TEST MODE.")}</p>}
         <div className="flex gap-2 flex-wrap mb-3">
-          <input style={Object.assign({}, inputStyle, { maxWidth: 340 })} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, email, phone or Support ID" />
+          <input style={Object.assign({}, inputStyle, { maxWidth: 340 })} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("Search name, email, phone or Support ID")} />
           <select style={Object.assign({}, inputStyle, { maxWidth: 220 })} value={filter} onChange={(e) => setFilter(e.target.value)}>
-            <option value="all">All companies</option><option value="help">Needs help</option><option value="trial">In trial</option><option value="paying">Paying</option><option value="setup">Lead inbox not connected</option><option value="referred">Referred by a friend</option><option value="reward">Referral reward due</option>
+            <option value="all">{t("All companies")}</option><option value="help">{t("Needs help")}</option><option value="trial">{t("In trial")}</option><option value="paying">{t("Paying")}</option><option value="setup">{t("Lead inbox not connected")}</option><option value="referred">{t("Referred by a friend")}</option><option value="reward">{t("Referral reward due")}</option>
           </select>
         </div>
-        {rows.length === 0 && <p style={{ color: BRAND.sub }}>{all.length ? "No company matches that." : "No contractors have signed up yet. Share s-i-quotespro.com/?start"}</p>}
+        {rows.length === 0 && <p style={{ color: BRAND.sub }}>{all.length ? t("No company matches that.") : t("No contractors have signed up yet. Share s-i-quotespro.com/?start")}</p>}
         <div className="grid gap-2">
           {rows.map((c) => (
             <button key={c.cid} onClick={() => setCid(c.cid)} style={{ textAlign: "left", background: "#fff", border: `1.5px solid ${c.openHelp ? BRAND.red : BRAND.line}`, borderRadius: 12, padding: "12px 14px", cursor: "pointer" }}>
               <div className="flex items-center justify-between flex-wrap gap-2">
                 <div style={{ fontWeight: 800, color: BRAND.ink, fontSize: 16 }}>{c.name} <span style={{ fontWeight: 600, color: BRAND.sub, fontSize: 12 }}>· ID {c.supportId}</span></div>
-                <div className="flex gap-1 flex-wrap">{c.rewardDue && <span style={PILL("#D7EEDF", BRAND.green)}>$25 reward due → {c.referredBy}</span>}{c.referredBy && !c.rewardDue && <span style={PILL("#E4EBF6", BRAND.navySoft)}>Ref: {c.referredBy}{c.refRewardPaid ? " · paid" : ""}</span>}{c.openHelp > 0 && <span style={PILL("#F9E5E3", BRAND.red)}>{c.openHelp} help request{c.openHelp > 1 ? "s" : ""}</span>}{planPill(c)}</div>
+                <div className="flex gap-1 flex-wrap">{c.rewardDue && <span style={PILL("#D7EEDF", BRAND.green)}>{t("$25 reward due →")} {c.referredBy}</span>}{c.referredBy && !c.rewardDue && <span style={PILL("#E4EBF6", BRAND.navySoft)}>{t("Ref:")} {c.referredBy}{c.refRewardPaid ? t(" · paid") : ""}</span>}{c.openHelp > 0 && <span style={PILL("#F9E5E3", BRAND.red)}>{c.openHelp} {t("help request")}{c.openHelp > 1 ? "s" : ""}</span>}{planPill(c)}</div>
               </div>
-              <div style={{ fontSize: 13, color: BRAND.sub, marginTop: 3 }}>{c.ownerName || "Owner"} · {c.ownerEmail}{c.phone ? " · " + c.phone : ""}</div>
-              <div style={{ fontSize: 12.5, color: BRAND.sub, marginTop: 2 }}>Signed up {fmtDay(c.createdAt)} · {c.users} user{c.users === 1 ? "" : "s"}{c.pendingUsers ? " (" + c.pendingUsers + " waiting)" : ""} · {c.quotes == null ? "?" : c.quotes} quotes · Leads {c.leadConnected ? "connected" + (c.leadReplyMode ? " (" + c.leadReplyMode + ")" : "") : <b style={{ color: BRAND.amber }}>not connected</b>}</div>
+              <div style={{ fontSize: 13, color: BRAND.sub, marginTop: 3 }}>{c.ownerName || t("Owner")} · {c.ownerEmail}{c.phone ? " · " + c.phone : ""}</div>
+              <div style={{ fontSize: 12.5, color: BRAND.sub, marginTop: 2 }}>{t("Signed up")} {fmtDay(c.createdAt)} · {c.users} {t("user")}{c.users === 1 ? "" : "s"}{c.pendingUsers ? " (" + c.pendingUsers + " waiting)" : ""} · {c.quotes == null ? "?" : c.quotes} {t("quotes · Leads")} {c.leadConnected ? "connected" + (c.leadReplyMode ? " (" + c.leadReplyMode + ")" : "") : <b style={{ color: BRAND.amber }}>{t("not connected")}</b>}</div>
             </button>
           ))}
         </div>
@@ -3948,130 +4099,130 @@ function AdminCompany({ cid, onBack, notify }) {
   useEffect(() => { load(); }, [cid]);
   const act = async (label, action, extra, okMsg) => {
     setBusy(label);
-    try { const r = await adminCall(action, Object.assign({ cid }, extra)); notify(typeof okMsg === "function" ? okMsg(r) : okMsg || "Done"); await load(); }
+    try { const r = await adminCall(action, Object.assign({ cid }, extra)); notify(typeof okMsg === "function" ? okMsg(r) : okMsg || t("Done")); await load(); }
     catch (e) { notify(e.message); }
     setBusy("");
   };
   const H = ({ children }) => <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 19, fontWeight: 700, color: BRAND.navy, marginBottom: 8, letterSpacing: "0.03em" }}>{children}</div>;
-  if (err) return <div><Btn kind="ghost" small onClick={onBack}>← All companies</Btn><Card style={{ marginTop: 12, color: BRAND.red }}>{err}</Card></div>;
-  if (!d) return <div><Btn kind="ghost" small onClick={onBack}>← All companies</Btn><p style={{ color: BRAND.sub, marginTop: 12 }}>Loading…</p></div>;
+  if (err) return <div><Btn kind="ghost" small onClick={onBack}>{t("← All companies")}</Btn><Card style={{ marginTop: 12, color: BRAND.red }}>{err}</Card></div>;
+  if (!d) return <div><Btn kind="ghost" small onClick={onBack}>{t("← All companies")}</Btn><p style={{ color: BRAND.sub, marginTop: 12 }}>{t("Loading…")}</p></div>;
   const s = d.summary, co = d.company;
   const openHelp = (d.help || []).filter((h) => !h.resolved);
   return (
     <div className="grid gap-4">
       <div className="flex items-center justify-between flex-wrap gap-2">
-        <Btn kind="ghost" small onClick={onBack}>← All companies</Btn>
-        <Btn kind="ghost" small onClick={load}>Refresh</Btn>
+        <Btn kind="ghost" small onClick={onBack}>{t("← All companies")}</Btn>
+        <Btn kind="ghost" small onClick={load}>{t("Refresh")}</Btn>
       </div>
       <Card>
         <div className="flex items-start justify-between flex-wrap gap-2">
           <div>
             <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 28, fontWeight: 700, color: BRAND.navy, lineHeight: 1 }}>{s.name}</div>
-            <div style={{ fontSize: 13, color: BRAND.sub, marginTop: 4 }}>Support ID <b style={{ color: BRAND.ink, letterSpacing: "0.06em" }}>{s.supportId}</b> · signed up {fmtDay(s.createdAt)} ({ago(s.createdAt)})</div>
+            <div style={{ fontSize: 13, color: BRAND.sub, marginTop: 4 }}>{t("Support ID")} <b style={{ color: BRAND.ink, letterSpacing: "0.06em" }}>{s.supportId}</b> {t("· signed up")} {fmtDay(s.createdAt)} ({ago(s.createdAt)})</div>
             <div style={{ fontSize: 14, marginTop: 6 }}>{s.ownerName} · <a href={"mailto:" + s.ownerEmail} style={{ color: BRAND.navySoft }}>{s.ownerEmail}</a>{s.phone && <> · <a href={"tel:" + s.phone.replace(/[^\d+]/g, "")} style={{ color: BRAND.navySoft }}>{s.phone}</a></>}</div>
           </div>
           <div>{planPill(s)}</div>
         </div>
-        {co.suspended && <div style={{ marginTop: 10, background: "#F9E5E3", color: BRAND.red, borderRadius: 8, padding: "8px 10px", fontSize: 13 }}>On hold{co.suspendReason ? ": " + co.suspendReason : ""}. They see a "contact support" screen.</div>}
+        {co.suspended && <div style={{ marginTop: 10, background: "#F9E5E3", color: BRAND.red, borderRadius: 8, padding: "8px 10px", fontSize: 13 }}>{t("On hold")}{co.suspendReason ? ": " + co.suspendReason : ""}{t(". They see a \"contact support\" screen.")}</div>}
       </Card>
 
       {openHelp.length > 0 && <Card style={{ borderColor: BRAND.red }}>
-        <H>HELP REQUESTS</H>
+        <H>{t("HELP REQUESTS")}</H>
         {openHelp.map((h) => (
           <div key={h.id} style={{ borderTop: `1px solid ${BRAND.line}`, padding: "10px 0" }}>
-            <div style={{ fontSize: 13, color: BRAND.sub }}>{h.byName} ({h.role}) · {ago(h.at)}{h.phone && <> · call back <a href={"tel:" + h.phone.replace(/[^\d+]/g, "")} style={{ color: BRAND.navySoft, fontWeight: 700 }}>{h.phone}</a></>}</div>
+            <div style={{ fontSize: 13, color: BRAND.sub }}>{h.byName} ({h.role}) · {ago(h.at)}{h.phone && <> {t("· call back")} <a href={"tel:" + h.phone.replace(/[^\d+]/g, "")} style={{ color: BRAND.navySoft, fontWeight: 700 }}>{h.phone}</a></>}</div>
             <div style={{ fontSize: 14.5, margin: "4px 0 8px", whiteSpace: "pre-wrap" }}>{h.message}</div>
-            <Btn small kind="ghost" disabled={!!busy} onClick={() => act("h" + h.id, "resolveHelp", { id: h.id }, "Marked as handled")}>Mark handled</Btn>
+            <Btn small kind="ghost" disabled={!!busy} onClick={() => act("h" + h.id, "resolveHelp", { id: h.id }, "Marked as handled")}>{t("Mark handled")}</Btn>
           </div>
         ))}
       </Card>}
 
       <Card>
-        <H>ACCOUNT & PLAN</H>
+        <H>{t("ACCOUNT & PLAN")}</H>
         <div style={{ fontSize: 14, lineHeight: 1.8 }}>
-          <div>Plan: <b>{PLAN_LABEL[co.plan] || co.plan || "trial"}</b> · {co.billingStatus ? BILL_STATUS[co.billingStatus] || co.billingStatus : "no card yet"}</div>
-          <div>Trial {new Date(s.trialEnds).getTime() > Date.now() ? "ends" : "ended"}: <b>{fmtDay(s.trialEnds)}</b>{co.trialOverride ? " (extended)" : ""}</div>
-          {co.currentPeriodEnd && co.billingStatus === "active" && <div>{co.cancelAtPeriodEnd ? "Cancels" : "Renews"}: {fmtDay(co.currentPeriodEnd)}</div>}
-          {co.cardCheck && <div>$1 card check: {co.cardCheck}</div>}
+          <div>{t("Plan:")} <b>{PLAN_LABEL[co.plan] || co.plan || t("trial")}</b> · {co.billingStatus ? BILL_STATUS[co.billingStatus] || co.billingStatus : t("no card yet")}</div>
+          <div>{t("Trial")} {new Date(s.trialEnds).getTime() > Date.now() ? t("ends") : t("ended")}: <b>{fmtDay(s.trialEnds)}</b>{co.trialOverride ? t(" (extended)") : ""}</div>
+          {co.currentPeriodEnd && co.billingStatus === "active" && <div>{co.cancelAtPeriodEnd ? t("Cancels") : t("Renews")}: {fmtDay(co.currentPeriodEnd)}</div>}
+          {co.cardCheck && <div>{t("$1 card check:")} {co.cardCheck}</div>}
         </div>
         <div className="flex gap-2 flex-wrap mt-3">
-          {[7, 14, 30].map((n) => <Btn key={n} small kind="ghost" disabled={!!busy} onClick={() => act("t" + n, "extendTrial", { days: n }, (r) => "Trial now ends " + fmtDay(r.trialEnds))}>+{n} days trial</Btn>)}
-          {d.stripeUrl && <a href={d.stripeUrl} target="_blank" rel="noopener" style={{ textDecoration: "none" }}><Btn small kind="ghost">Open in Stripe ↗</Btn></a>}
+          {[7, 14, 30].map((n) => <Btn key={n} small kind="ghost" disabled={!!busy} onClick={() => act("t" + n, "extendTrial", { days: n }, (r) => "Trial now ends " + fmtDay(r.trialEnds))}>+{n} {t("days trial")}</Btn>)}
+          {d.stripeUrl && <a href={d.stripeUrl} target="_blank" rel="noopener" style={{ textDecoration: "none" }}><Btn small kind="ghost">{t("Open in Stripe ↗")}</Btn></a>}
           {co.suspended
-            ? <Btn small kind="gold" disabled={!!busy} onClick={() => act("s", "suspend", { on: false }, "Hold lifted — they're back in")}>Lift hold</Btn>
-            : <Btn small kind="danger" disabled={!!busy} onClick={() => { const reason = window.prompt("Put " + s.name + " on hold? They'll be locked out and see 'contact support'.\n\nReason (only you see this):", ""); if (reason !== null) act("s", "suspend", { on: true, reason }, "Account on hold"); }}>Put on hold</Btn>}
+            ? <Btn small kind="gold" disabled={!!busy} onClick={() => act("s", "suspend", { on: false }, "Hold lifted — they're back in")}>{t("Lift hold")}</Btn>
+            : <Btn small kind="danger" disabled={!!busy} onClick={() => { const reason = window.prompt("Put " + s.name + " on hold? They'll be locked out and see 'contact support'.\n\nReason (only you see this):", ""); if (reason !== null) act("s", "suspend", { on: true, reason }, "Account on hold"); }}>{t("Put on hold")}</Btn>}
         </div>
       </Card>
 
       {co.referredBy && <Card style={{ borderColor: s.rewardDue ? BRAND.green : BRAND.line }}>
-        <H>REFERRAL</H>
+        <H>{t("REFERRAL")}</H>
         <div style={{ fontSize: 14, lineHeight: 1.8 }}>
-          <div>Referred by: <b>{co.referredBy}</b></div>
-          <div>25% off first month: {co.referralDiscountUsed ? "applied at checkout" : "not used yet (applies when they pick a plan)"}</div>
-          <div>$25 reward: {co.refRewardPaid ? <b style={{ color: BRAND.green }}>paid {fmtDay(co.refRewardPaid)}</b> : s.rewardDue ? <b style={{ color: BRAND.green }}>due now — they've paid their first month</b> : "not due yet (due after their first paid month)"}</div>
+          <div>{t("Referred by:")} <b>{co.referredBy}</b></div>
+          <div>{t("25% off first month:")} {co.referralDiscountUsed ? t("applied at checkout") : t("not used yet (applies when they pick a plan)")}</div>
+          <div>{t("$25 reward:")} {co.refRewardPaid ? <b style={{ color: BRAND.green }}>{t("paid")} {fmtDay(co.refRewardPaid)}</b> : s.rewardDue ? <b style={{ color: BRAND.green }}>{t("due now — they've paid their first month")}</b> : t("not due yet (due after their first paid month)")}</div>
         </div>
         <div className="mt-3">{co.refRewardPaid
-          ? <Btn small kind="ghost" disabled={!!busy} onClick={() => act("rp", "refPaid", { on: false }, "Reward un-marked")}>Undo "paid"</Btn>
-          : <Btn small kind="gold" disabled={!!busy || !s.rewardDue} onClick={() => act("rp", "refPaid", { on: true }, "Reward marked paid")}>I paid the $25 reward</Btn>}</div>
+          ? <Btn small kind="ghost" disabled={!!busy} onClick={() => act("rp", "refPaid", { on: false }, "Reward un-marked")}>{t("Undo \"paid\"")}</Btn>
+          : <Btn small kind="gold" disabled={!!busy || !s.rewardDue} onClick={() => act("rp", "refPaid", { on: true }, "Reward marked paid")}>{t("I paid the $25 reward")}</Btn>}</div>
       </Card>}
 
       <Card>
-        <H>LEAD INBOX & SETUP</H>
+        <H>{t("LEAD INBOX & SETUP")}</H>
         <div style={{ fontSize: 14, lineHeight: 1.8 }}>
-          <div>Thumbtack: {d.usesThumbtack === false ? "doesn't use it" : d.leadSetup.done ? <b style={{ color: BRAND.green }}>connected</b> : <b style={{ color: BRAND.amber }}>not connected yet</b>}{d.leadReplyMode ? " · reply mode: " + d.leadReplyMode : ""}</div>
-          <div>Team code: <b>{d.teamCode || "—"}</b></div>
-          <div>Quotes: <b>{s.quotes == null ? "?" : s.quotes}</b>{d.quotes[0] ? " · last one " + ago(d.quotes[0].createdAt) : ""}</div>
+          <div>{t("Thumbtack:")} {d.usesThumbtack === false ? t("doesn't use it") : d.leadSetup.done ? <b style={{ color: BRAND.green }}>{t("connected")}</b> : <b style={{ color: BRAND.amber }}>{t("not connected yet")}</b>}{d.leadReplyMode ? " · reply mode: " + d.leadReplyMode : ""}</div>
+          <div>{t("Team code:")} <b>{d.teamCode || "—"}</b></div>
+          <div>{t("Quotes:")} <b>{s.quotes == null ? "?" : s.quotes}</b>{d.quotes[0] ? " · last one " + ago(d.quotes[0].createdAt) : ""}</div>
         </div>
       </Card>
 
       <Card>
-        <H>COMPANY PROFILE</H>
+        <H>{t("COMPANY PROFILE")}</H>
         {[["name", "Company name"], ["phone", "Phone"], ["email", "Email"], ["site", "Website"], ["area", "Based in"], ["cities", "Cities served"], ["signer", "Signs quotes as"]].map(([k, l]) => (
           <Field key={k} label={l}><input style={inputStyle} value={(prof && prof[k]) || ""} onChange={(e) => setProf(Object.assign({}, prof, { [k]: e.target.value }))} /></Field>
         ))}
-        <Btn disabled={!!busy} onClick={() => act("p", "saveProfile", { profile: prof }, "Profile saved")}>{busy === "p" ? "Saving…" : "Save profile"}</Btn>
+        <Btn disabled={!!busy} onClick={() => act("p", "saveProfile", { profile: prof }, "Profile saved")}>{busy === "p" ? t("Saving…") : t("Save profile")}</Btn>
       </Card>
 
       <Card>
-        <H>PEOPLE ({d.users.length})</H>
+        <H>{t("PEOPLE (")}{d.users.length})</H>
         {d.users.map((u) => (
           <div key={u.id} style={{ borderTop: `1px solid ${BRAND.line}`, padding: "10px 0" }} className="flex items-center justify-between flex-wrap gap-2">
             <div>
-              <div style={{ fontWeight: 700 }}>{u.name} {!u.active && <span style={PILL(u.declined ? "#F9E5E3" : "#FBF3DE", u.declined ? BRAND.red : BRAND.amber)}>{u.declined ? "Turned off" : "Waiting approval"}</span>}</div>
-              <div style={{ fontSize: 12.5, color: BRAND.sub }}>{u.email} · joined {fmtDay(u.createdAt)}</div>
+              <div style={{ fontWeight: 700 }}>{u.name} {!u.active && <span style={PILL(u.declined ? "#F9E5E3" : "#FBF3DE", u.declined ? BRAND.red : BRAND.amber)}>{u.declined ? t("Turned off") : t("Waiting approval")}</span>}</div>
+              <div style={{ fontSize: 12.5, color: BRAND.sub }}>{u.email} {t("· joined")} {fmtDay(u.createdAt)}</div>
             </div>
             <div className="flex gap-2 flex-wrap items-center">
               <select value={u.role} disabled={!!busy} onChange={(e) => act("r" + u.id, "setUser", { uid: u.id, role: e.target.value }, "Role changed")} style={Object.assign({}, inputStyle, { width: "auto", padding: "6px 8px", fontSize: 13 })}>
                 {["owner", "assistant", "associate"].map((r) => <option key={r} value={r}>{ROLE_LABEL[r] || r}</option>)}
               </select>
-              <Btn small kind={u.active ? "danger" : "gold"} disabled={!!busy} onClick={() => act("a" + u.id, "setUser", { uid: u.id, active: !u.active }, u.active ? "Turned off" : "Turned on")}>{u.active ? "Turn off" : "Turn on"}</Btn>
-              <Btn small kind="ghost" disabled={!!busy} onClick={() => { if (window.confirm("Email " + u.email + " a link to reset their password?")) act("pw" + u.id, "resetPassword", { uid: u.id }, (r) => "Reset link sent to " + r.email); }}>Reset password</Btn>
+              <Btn small kind={u.active ? "danger" : "gold"} disabled={!!busy} onClick={() => act("a" + u.id, "setUser", { uid: u.id, active: !u.active }, u.active ? "Turned off" : "Turned on")}>{u.active ? t("Turn off") : t("Turn on")}</Btn>
+              <Btn small kind="ghost" disabled={!!busy} onClick={() => { if (window.confirm("Email " + u.email + " a link to reset their password?")) act("pw" + u.id, "resetPassword", { uid: u.id }, (r) => "Reset link sent to " + r.email); }}>{t("Reset password")}</Btn>
             </div>
           </div>
         ))}
       </Card>
 
       <Card>
-        <H>RECENT QUOTES</H>
-        {d.quotes.length === 0 ? <p style={{ fontSize: 13.5, color: BRAND.sub }}>No quotes yet.</p> : d.quotes.map((x) => (
+        <H>{t("RECENT QUOTES")}</H>
+        {d.quotes.length === 0 ? <p style={{ fontSize: 13.5, color: BRAND.sub }}>{t("No quotes yet.")}</p> : d.quotes.map((x) => (
           <div key={x.id} style={{ fontSize: 13.5, borderTop: `1px solid ${BRAND.line}`, padding: "7px 0" }} className="flex justify-between gap-2 flex-wrap">
-            <span><b>{x.quoteNo}</b> · {x.clientName || "—"} · {x.jobTitle || ""}{x.fromInbox ? " · from lead" : ""}</span>
+            <span><b>{x.quoteNo}</b> · {x.clientName || "—"} · {x.jobTitle || ""}{x.fromInbox ? t(" · from lead") : ""}</span>
             <span style={{ color: BRAND.sub }}>{(STATUS[x.status] || {}).label || x.status} · {ago(x.createdAt)}</span>
           </div>
         ))}
         {d.activity.length > 0 && <>
-          <div style={{ fontSize: 12, fontWeight: 700, color: BRAND.sub, margin: "14px 0 4px", letterSpacing: "0.06em" }}>ACTIVITY</div>
+          <div style={{ fontSize: 12, fontWeight: 700, color: BRAND.sub, margin: "14px 0 4px", letterSpacing: "0.06em" }}>{t("ACTIVITY")}</div>
           {d.activity.map((a, i) => <div key={i} style={{ fontSize: 12.5, color: BRAND.sub }}>{ago(a.at)} · {a.who} · {a.what} {a.detail}</div>)}
         </>}
       </Card>
 
       <Card>
-        <H>SUPPORT NOTES <span style={{ fontSize: 12, color: BRAND.sub, fontFamily: "'Barlow', sans-serif", fontWeight: 500 }}>(only you see these)</span></H>
-        <textarea style={Object.assign({}, inputStyle, { minHeight: 70 })} value={noteText} onChange={(e) => setNoteText(e.target.value)} placeholder="e.g. Called 10/9 — helped connect Thumbtack, wants Pro plan next month" />
-        <div className="mt-2"><Btn small disabled={!!busy || !noteText.trim()} onClick={async () => { await act("n", "note", { text: noteText }, "Note saved"); setNoteText(""); }}>Add note</Btn></div>
+        <H>{t("SUPPORT NOTES")} <span style={{ fontSize: 12, color: BRAND.sub, fontFamily: "'Barlow', sans-serif", fontWeight: 500 }}>{t("(only you see these)")}</span></H>
+        <textarea style={Object.assign({}, inputStyle, { minHeight: 70 })} value={noteText} onChange={(e) => setNoteText(e.target.value)} placeholder={t("e.g. Called 10/9 — helped connect Thumbtack, wants Pro plan next month")} />
+        <div className="mt-2"><Btn small disabled={!!busy || !noteText.trim()} onClick={async () => { await act("n", "note", { text: noteText }, "Note saved"); setNoteText(""); }}>{t("Add note")}</Btn></div>
         <div className="mt-3">
-          {(d.notes || []).map((n) => <div key={n.id} style={{ borderTop: `1px solid ${BRAND.line}`, padding: "7px 0", fontSize: 13.5 }}><span style={{ color: BRAND.sub, fontSize: 12 }}>{fmtDay(n.at)} · {n.by}{n.kind === "action" ? " · action" : ""}</span><div style={{ whiteSpace: "pre-wrap", color: n.kind === "action" ? BRAND.sub : BRAND.ink }}>{n.text}</div></div>)}
-          {(d.help || []).filter((h) => h.resolved).length > 0 && <div style={{ fontSize: 12, color: BRAND.sub, marginTop: 8 }}>{(d.help || []).filter((h) => h.resolved).length} earlier help request(s) handled.</div>}
+          {(d.notes || []).map((n) => <div key={n.id} style={{ borderTop: `1px solid ${BRAND.line}`, padding: "7px 0", fontSize: 13.5 }}><span style={{ color: BRAND.sub, fontSize: 12 }}>{fmtDay(n.at)} · {n.by}{n.kind === "action" ? t(" · action") : ""}</span><div style={{ whiteSpace: "pre-wrap", color: n.kind === "action" ? BRAND.sub : BRAND.ink }}>{n.text}</div></div>)}
+          {(d.help || []).filter((h) => h.resolved).length > 0 && <div style={{ fontSize: 12, color: BRAND.sub, marginTop: 8 }}>{(d.help || []).filter((h) => h.resolved).length} {t("earlier help request(s) handled.")}</div>}
         </div>
       </Card>
     </div>
@@ -4080,6 +4231,7 @@ function AdminCompany({ cid, onBack, notify }) {
 
 /* ---------- billing (other companies only; JTProconstruction is never billed) ---------- */
 async function billingCall(action, extra) {
+  if (IS_PLAY_APP && !["status", "cancel"].includes(action)) throw new Error("Subscription purchase is unavailable in this app.");
   const idToken = await fbAuth.currentUser.getIdToken();
   const r = await fetch("/api/billing", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(Object.assign({ idToken, action }, extra || {})) });
   const data = await r.json().catch(() => ({}));
@@ -4104,22 +4256,21 @@ function PlanPicker({ billing, onError }) {
       <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))" }}>
         {plans.map((p) => (
           <div key={p.id} style={{ border: `2px solid ${p.id === "pro" ? BRAND.gold : BRAND.line}`, borderRadius: 12, padding: 16, background: "#fff", display: "flex", flexDirection: "column" }}>
-            {p.id === "pro" && <div style={{ fontSize: 11, fontWeight: 700, color: BRAND.amber, letterSpacing: "0.08em", marginBottom: 4 }}>MOST POPULAR</div>}
+            {p.id === "pro" && <div style={{ fontSize: 11, fontWeight: 700, color: BRAND.amber, letterSpacing: "0.08em", marginBottom: 4 }}>{t("MOST POPULAR")}</div>}
             <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 22, fontWeight: 700, color: BRAND.navy }}>{PLAN_LABEL[p.id] || p.name}</div>
-            <div style={{ fontSize: 26, fontWeight: 800, color: BRAND.ink }}>${p.price}<span style={{ fontSize: 13, fontWeight: 500, color: BRAND.sub }}>/month</span></div>
+            <div style={{ fontSize: 26, fontWeight: 800, color: BRAND.ink }}>${p.price}<span style={{ fontSize: 13, fontWeight: 500, color: BRAND.sub }}>{t("/month")}</span></div>
             <div style={{ fontSize: 13, color: BRAND.sub, margin: "6px 0 12px", flex: 1 }}>{p.blurb}</div>
-            <Btn kind={p.id === "pro" ? "gold" : "primary"} disabled={!!busy} onClick={() => go(p.id)}>{busy === p.id ? "Opening…" : trial ? "Start free trial" : "Choose " + (PLAN_LABEL[p.id] || "")}</Btn>
+            <Btn kind={p.id === "pro" ? "gold" : "primary"} disabled={!!busy} onClick={() => go(p.id)}>{busy === p.id ? t("Opening…") : trial ? t("Start free trial") : "Choose " + (PLAN_LABEL[p.id] || "")}</Btn>
           </div>
         ))}
       </div>
       <p style={{ fontSize: 12.5, color: BRAND.sub, marginTop: 12, lineHeight: 1.5 }}>
         {trial
-          ? <>Nothing is charged today. To confirm your card we place a <strong>$1 hold that's released right away</strong> (it may show as pending for a few days, then disappears). Your plan starts when your free trial ends: in {billing.trialDaysLeft} days or at your {billing.quoteLimit || 7}th quote, whichever comes first. Cancel before then and you pay nothing.</>
-          : <>Your plan starts today and renews monthly. Cancel any time in Manage billing.</>}
-        {billing && billing.referralDiscount ? <> <strong style={{ color: BRAND.green }}>Your 25% referral discount is applied to your first paid month.</strong></> : null}
-        {" "}Secure checkout by Stripe.
-      </p>
-      {billing && billing.testMode && <p style={{ fontSize: 12, color: BRAND.amber, marginTop: 6 }}>TEST MODE — use card 4242 4242 4242 4242, any future date, any CVC. No real money moves.</p>}
+          ? <>{t("Nothing is charged today. To confirm your card we place a")} <strong>{t("$1 hold that's released right away")}</strong> {t("(it may show as pending for a few days, then disappears). Your plan starts when your free trial ends: in")} {billing.trialDaysLeft} {t("days or at your")} {billing.quoteLimit || 7}{t("th quote, whichever comes first. Cancel before then and you pay nothing.")}</>
+          : <>{t("Your plan starts today and renews monthly. Cancel any time in Manage billing.")}</>}
+        {billing && billing.referralDiscount ? <> <strong style={{ color: BRAND.green }}>{t("Your 25% referral discount is applied to your first paid month.")}</strong></> : null}
+        {" "}{t("Secure checkout by Stripe.")}</p>
+      {billing && billing.testMode && <p style={{ fontSize: 12, color: BRAND.amber, marginTop: 6 }}>{t("TEST MODE — use card 4242 4242 4242 4242, any future date, any CVC. No real money moves.")}</p>}
     </div>
   );
 }
@@ -4133,13 +4284,13 @@ function TrialBanner({ billing, isOwner, onChoose }) {
   return (
     <div style={{ background: hot ? "#FBF3DE" : "#fff", border: `1.5px solid ${hot ? BRAND.gold : BRAND.line}`, borderRadius: 12, padding: "12px 14px", marginBottom: 14 }} className="flex items-center justify-between flex-wrap gap-3">
       <div style={{ minWidth: 220, flex: 1 }}>
-        <div style={{ fontWeight: 800, color: BRAND.navy, fontSize: 14.5 }}>Free trial · {used} of {max} quotes used{billing.billingStatus !== "trialing" && billing.trialDaysLeft ? " · " + billing.trialDaysLeft + " day" + (billing.trialDaysLeft === 1 ? "" : "s") + " left" : ""}</div>
+        <div style={{ fontWeight: 800, color: BRAND.navy, fontSize: 14.5 }}>{t("Free trial ·")} {used} of {max} {t("quotes used")}{billing.billingStatus !== "trialing" && billing.trialDaysLeft ? " · " + billing.trialDaysLeft + " day" + (billing.trialDaysLeft === 1 ? "" : "s") + " left" : ""}</div>
         <div style={{ height: 8, background: BRAND.paper, borderRadius: 99, marginTop: 7, overflow: "hidden" }}><div style={{ width: pct + "%", height: "100%", background: hot ? BRAND.amber : BRAND.gold }} /></div>
-        <div style={{ fontSize: 12.5, color: BRAND.sub, marginTop: 5 }}>{left === 0 ? "Your free quotes are used." : left === 1 ? "1 free quote left — choose a plan so you're never stopped mid-job." : left + " free quotes left. Plans start at $49/month."}</div>
+        <div style={{ fontSize: 12.5, color: BRAND.sub, marginTop: 5 }}>{left === 0 ? t("Your free quotes are used.") : left === 1 ? t("1 free quote left — choose a plan so you're never stopped mid-job.") : left + " free quotes left. Plans start at $49/month."}</div>
       </div>
       {isOwner && (billing.billingStatus === "trialing"
-        ? <span style={{ fontSize: 13, color: BRAND.green, fontWeight: 700 }}>Card on file · your {PLAN_LABEL[billing.plan] || ""} plan starts after quote {max}</span>
-        : <Btn kind="gold" small onClick={onChoose}>Choose a plan</Btn>)}
+        ? <span style={{ fontSize: 13, color: BRAND.green, fontWeight: 700 }}>{t("Card on file · your")} {PLAN_LABEL[billing.plan] || ""} {t("plan starts after quote")} {max}</span>
+        : <Btn kind="gold" small onClick={onChoose}>{t("Choose a plan")}</Btn>)}
     </div>
   );
 }
@@ -4152,7 +4303,7 @@ function PlanModal({ billing, isOwner, lastQuote, notify, onClose }) {
     <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(11,31,58,0.6)", zIndex: 60, display: "flex", alignItems: "center", justifyContent: "center", padding: 16, overflowY: "auto" }}>
       <div onClick={(e) => e.stopPropagation()} style={{ background: BRAND.paper, borderRadius: 14, padding: 22, width: "100%", maxWidth: 760, maxHeight: "92vh", overflowY: "auto" }}>
         <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 26, fontWeight: 700, color: BRAND.navy, lineHeight: 1.05 }}>
-          {lastQuote ? "HEADS UP: 1 FREE QUOTE LEFT" : "CHOOSE YOUR PLAN"}
+          {lastQuote ? t("HEADS UP: 1 FREE QUOTE LEFT") : t("CHOOSE YOUR PLAN")}
         </div>
         <p style={{ fontSize: 14, color: BRAND.sub, margin: "8px 0 16px" }}>
           {lastQuote
@@ -4161,10 +4312,10 @@ function PlanModal({ billing, isOwner, lastQuote, notify, onClose }) {
                 : isOwner
                   ? `You've made ${billing.quotesUsed} of your ${max} free quotes. Your next quote is the last free one — after that, a plan keeps you quoting. Pick one now so you're never stopped mid-job.`
                   : `Your company has made ${billing.quotesUsed} of its ${max} free quotes. Let your company's owner know: after the next quote, they'll need to choose a plan to keep everyone quoting.`)
-            : "Pick the plan that fits your crew. You can switch or cancel any time."}
+            : t("Pick the plan that fits your crew. You can switch or cancel any time.")}
         </p>
         {isOwner && !hasCard && <PlanPicker billing={billing} onError={notify} />}
-        <div className="mt-4"><Btn kind="ghost" small onClick={onClose}>{lastQuote ? "Got it" : "Close"}</Btn></div>
+        <div className="mt-4"><Btn kind="ghost" small onClick={onClose}>{lastQuote ? t("Got it") : t("Close")}</Btn></div>
       </div>
     </div>
   );
@@ -4172,12 +4323,16 @@ function PlanModal({ billing, isOwner, lastQuote, notify, onClose }) {
 
 /* Full screen shown instead of the app when a plan is needed. */
 function BillingGate({ billing, isOwner, onSignOut, notify, onBilling }) {
+  if (IS_PLAY_APP) return <div className="min-h-screen flex items-center justify-center px-4" style={{ background: BRAND.navy }}><Card style={{ maxWidth: 440 }}>
+    <h2 style={{ color: BRAND.navy, fontSize: 24, marginBottom: 12 }}>{t("ACCOUNT ACCESS")}</h2><p style={{ marginBottom: 14 }}>{t("Your company account is currently unavailable. Contact your company owner or support for help.")}</p>
+    <a href={"mailto:" + SUPPORT.email}>{t("Email support")}</a><div className="mt-4"><Btn onClick={onSignOut}>{t("Sign out")}</Btn></div>
+  </Card></div>;
   const limit = billing.access === "limit";
   const locked = billing.access === "locked" || limit;
   const [starting, setStarting] = useState(false);
   const startNow = async () => {
     setStarting(true);
-    try { const b = await billingCall("startNow"); onBilling && onBilling(b); notify(b.access === "ok" ? "Your plan is active. Thanks — keep quoting!" : "The payment didn't go through. Update your card in Manage billing."); }
+    try { const b = await billingCall("startNow"); onBilling && onBilling(b); notify(b.access === "ok" ? t("Your plan is active. Thanks — keep quoting!") : t("The payment didn't go through. Update your card in Manage billing.")); }
     catch (e) { notify(e.message); }
     setStarting(false);
   };
@@ -4190,36 +4345,36 @@ function BillingGate({ billing, isOwner, onSignOut, notify, onBilling }) {
         </div>
         <div style={{ background: BRAND.paper, borderRadius: 14, padding: 24 }}>
           <h2 style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 26, fontWeight: 700, color: BRAND.navy, marginBottom: 6 }}>
-            {billing.access === "suspended" ? "YOUR ACCOUNT IS ON HOLD" : !isOwner ? "YOUR COMPANY'S PLAN NEEDS ATTENTION" : limit ? "YOU'VE USED YOUR " + (billing.quoteLimit || 7) + " FREE QUOTES" : locked ? (billing.hasCard ? "YOUR PLAN IS NOT ACTIVE" : "YOUR FREE TRIAL HAS ENDED") : "START YOUR FREE TRIAL — " + billing.trialDaysLeft + " DAYS FREE"}
+            {billing.access === "suspended" ? t("YOUR ACCOUNT IS ON HOLD") : !isOwner ? t("YOUR COMPANY'S PLAN NEEDS ATTENTION") : limit ? "YOU'VE USED YOUR " + (billing.quoteLimit || 7) + " FREE QUOTES" : locked ? (billing.hasCard ? t("YOUR PLAN IS NOT ACTIVE") : t("YOUR FREE TRIAL HAS ENDED")) : "START YOUR FREE TRIAL — " + billing.trialDaysLeft + " DAYS FREE"}
           </h2>
           {billing.access === "suspended" ? (
-            <p style={{ fontSize: 14, color: BRAND.sub }}>Your quotes are safe. Please contact {PRODUCT} support at <a href={"tel:" + SUPPORT.phone.replace(/[^\d+]/g, "")} style={{ color: BRAND.navySoft, fontWeight: 700 }}>{SUPPORT.phone}</a> or <a href={"mailto:" + SUPPORT.email} style={{ color: BRAND.navySoft, fontWeight: 700 }}>{SUPPORT.email}</a> — Support ID <b>{supportIdOf(TENANT)}</b>.</p>
+            <p style={{ fontSize: 14, color: BRAND.sub }}>{t("Your quotes are safe. Please contact")} {PRODUCT} {t("support at")} <a href={"tel:" + SUPPORT.phone.replace(/[^\d+]/g, "")} style={{ color: BRAND.navySoft, fontWeight: 700 }}>{SUPPORT.phone}</a> or <a href={"mailto:" + SUPPORT.email} style={{ color: BRAND.navySoft, fontWeight: 700 }}>{SUPPORT.email}</a> {t("— Support ID")} <b>{supportIdOf(TENANT)}</b>.</p>
           ) : !isOwner ? (
-            <p style={{ fontSize: 14, color: BRAND.sub }}>{limit ? "Your company has used its free quotes. " : ""}Your quotes are safe. Ask your company's owner to sign in and choose a plan — the app unlocks for everyone as soon as they do.</p>
+            <p style={{ fontSize: 14, color: BRAND.sub }}>{limit ? t("Your company has used its free quotes. ") : ""}{t("Your quotes are safe. Ask your company's owner to sign in and choose a plan — the app unlocks for everyone as soon as they do.")}</p>
           ) : limit && billing.hasCard && billing.billingStatus === "trialing" ? (
             <>
-              <p style={{ fontSize: 14, color: BRAND.sub, marginBottom: 14 }}>Nice work — that's {billing.quotesUsed} quotes. Your free trial covers {billing.quoteLimit || 7}, so your <strong>{PLAN_LABEL[billing.plan] || billing.plan}</strong> plan starts now. Your card on file is charged today and then monthly. Your quotes and settings are all still here.</p>
-              <div className="flex gap-2 flex-wrap"><Btn kind="gold" disabled={starting} onClick={startNow}>{starting ? "Starting…" : "Start my " + (PLAN_LABEL[billing.plan] || "") + " plan now"}</Btn><ManageBillingBtn notify={notify} /></div>
-              <p style={{ fontSize: 12.5, color: BRAND.sub, marginTop: 10 }}>Want a different plan? Use Manage billing to switch first.</p>
+              <p style={{ fontSize: 14, color: BRAND.sub, marginBottom: 14 }}>{t("Nice work — that's")} {billing.quotesUsed} {t("quotes. Your free trial covers")} {billing.quoteLimit || 7}{t(", so your")} <strong>{PLAN_LABEL[billing.plan] || billing.plan}</strong> {t("plan starts now. Your card on file is charged today and then monthly. Your quotes and settings are all still here.")}</p>
+              <div className="flex gap-2 flex-wrap"><Btn kind="gold" disabled={starting} onClick={startNow}>{starting ? t("Starting…") : "Start my " + (PLAN_LABEL[billing.plan] || "") + " plan now"}</Btn><ManageBillingBtn notify={notify} /></div>
+              <p style={{ fontSize: 12.5, color: BRAND.sub, marginTop: 10 }}>{t("Want a different plan? Use Manage billing to switch first.")}</p>
             </>
           ) : limit ? (
             <>
-              <p style={{ fontSize: 14, color: BRAND.sub, marginBottom: 14 }}>Nice work — that's {billing.quotesUsed} quotes. Your free trial covers {billing.quoteLimit || 7}. Pick a plan to keep quoting; it starts today and you can cancel any time. Your quotes and settings are all still here.</p>
+              <p style={{ fontSize: 14, color: BRAND.sub, marginBottom: 14 }}>{t("Nice work — that's")} {billing.quotesUsed} {t("quotes. Your free trial covers")} {billing.quoteLimit || 7}{t(". Pick a plan to keep quoting; it starts today and you can cancel any time. Your quotes and settings are all still here.")}</p>
               <PlanPicker billing={billing} onError={notify} />
             </>
           ) : locked && billing.hasCard ? (
             <>
-              <p style={{ fontSize: 14, color: BRAND.sub, marginBottom: 14 }}>Status: <strong>{BILL_STATUS[billing.billingStatus] || billing.billingStatus || "not active"}</strong>. Your quotes are safe — update your card or pick a plan again to unlock.</p>
+              <p style={{ fontSize: 14, color: BRAND.sub, marginBottom: 14 }}>{t("Status:")} <strong>{BILL_STATUS[billing.billingStatus] || billing.billingStatus || t("not active")}</strong>{t(". Your quotes are safe — update your card or pick a plan again to unlock.")}</p>
               <div className="flex gap-2 flex-wrap mb-5"><ManageBillingBtn notify={notify} /></div>
               <PlanPicker billing={billing} onError={notify} />
             </>
           ) : (
             <>
-              <p style={{ fontSize: 14, color: BRAND.sub, marginBottom: 14 }}>{locked ? "Pick a plan to keep using the app. Your quotes and settings are all still here." : "Pick the plan that fits your crew. You won't be charged until your trial ends, and you can switch or cancel any time."}</p>
+              <p style={{ fontSize: 14, color: BRAND.sub, marginBottom: 14 }}>{locked ? t("Pick a plan to keep using the app. Your quotes and settings are all still here.") : t("Pick the plan that fits your crew. You won't be charged until your trial ends, and you can switch or cancel any time.")}</p>
               <PlanPicker billing={billing} onError={notify} />
             </>
           )}
-          <div className="mt-5"><Btn kind="ghost" small onClick={onSignOut}>Sign out</Btn></div>
+          <div className="mt-5"><Btn kind="ghost" small onClick={onSignOut}>{t("Sign out")}</Btn></div>
         </div>
       </div>
     </div>
@@ -4232,7 +4387,7 @@ function ManageBillingBtn({ notify }) {
     setBusy(true);
     try { const r = await billingCall("portal"); window.location.href = r.url; }
     catch (e) { setBusy(false); notify && notify(e.message); }
-  }}>{busy ? "Opening…" : "Manage billing"}</Btn>;
+  }}>{busy ? t("Opening…") : t("Manage billing")}</Btn>;
 }
 
 /* Cancelling: ask why, offer something that fits, and keep "cancel" one clear tap away. */
@@ -4246,9 +4401,9 @@ const CANCEL_REASONS = [
   ["other", "Something else"],
 ];
 const OFFER_TEXT = {
-  extend14: { title: "2 extra weeks free", body: "Your next charge moves back 14 days. Keep every quote, lead and setting.", cta: "Give me 2 weeks free" },
-  off35: { title: "35% off your next month", body: "Stay on your plan and pay 35% less on your next bill.", cta: "Take 35% off" },
-  off50: { title: "50% off your next month", body: "Half price on your next bill while things pick up.", cta: "Take 50% off" },
+  extend14: { title: "2 extra weeks free", body: "Your next charge moves back 14 days. Keep every quote, lead and setting.", cta: t("Give me 2 weeks free") },
+  off35: { title: "35% off your next month", body: "Stay on your plan and pay 35% less on your next bill.", cta: t("Take 35% off") },
+  off50: { title: "50% off your next month", body: "Half price on your next bill while things pick up.", cta: t("Take 50% off") },
 };
 function CancelFlow({ billing, onBilling, onClose, notify }) {
   const [step, setStep] = useState("why");
@@ -4277,8 +4432,8 @@ function CancelFlow({ billing, onBilling, onClose, notify }) {
     <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(11,31,58,0.6)", zIndex: 60, display: "flex", alignItems: "center", justifyContent: "center", padding: 16, overflowY: "auto" }}>
       <div onClick={(e) => e.stopPropagation()} style={{ background: BRAND.paper, borderRadius: 14, padding: 22, width: "100%", maxWidth: 560, maxHeight: "92vh", overflowY: "auto" }}>
         {step === "why" && <>
-          <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 26, fontWeight: 700, color: BRAND.navy }}>BEFORE YOU GO</div>
-          <p style={{ fontSize: 14, color: BRAND.sub, margin: "6px 0 14px" }}>What's the main reason you want to cancel? It helps us make {PRODUCT} better.</p>
+          <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 26, fontWeight: 700, color: BRAND.navy }}>{t("BEFORE YOU GO")}</div>
+          <p style={{ fontSize: 14, color: BRAND.sub, margin: "6px 0 14px" }}>{t("What's the main reason you want to cancel? It helps us make")} {PRODUCT} {t("better.")}</p>
           <div className="grid gap-2">
             {CANCEL_REASONS.map(([k, l]) => (
               <label key={k} style={Object.assign({}, box, { padding: "10px 12px", display: "flex", gap: 10, alignItems: "center", cursor: "pointer", borderColor: reason === k ? BRAND.gold : BRAND.line })}>
@@ -4286,85 +4441,101 @@ function CancelFlow({ billing, onBilling, onClose, notify }) {
               </label>
             ))}
           </div>
-          <Field label="Anything else? (optional)"><textarea style={Object.assign({}, inputStyle, { minHeight: 60, marginTop: 10 })} value={detail} onChange={(e) => setDetail(e.target.value)} /></Field>
-          <div className="flex gap-2 flex-wrap"><Btn disabled={!reason} onClick={() => setStep("offer")}>Continue</Btn><Btn kind="ghost" onClick={onClose}>Keep my plan</Btn></div>
+          <Field label={t("Anything else? (optional)")}><textarea style={Object.assign({}, inputStyle, { minHeight: 60, marginTop: 10 })} value={detail} onChange={(e) => setDetail(e.target.value)} /></Field>
+          <div className="flex gap-2 flex-wrap"><Btn disabled={!reason} onClick={() => setStep("offer")}>{t("Continue")}</Btn><Btn kind="ghost" onClick={onClose}>{t("Keep my plan")}</Btn></div>
         </>}
 
         {step === "offer" && <>
-          <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 26, fontWeight: 700, color: BRAND.navy }}>WE'D LOVE TO KEEP YOU</div>
-          <p style={{ fontSize: 14, color: BRAND.sub, margin: "6px 0 14px" }}>{reason === "feature" || reason === "hard" ? "Tell us what's in the way. We can usually fix it or set it up for you on a quick call. Or take one of these:" : "Here's something to make staying easier:"}</p>
+          <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 26, fontWeight: 700, color: BRAND.navy }}>{t("WE'D LOVE TO KEEP YOU")}</div>
+          <p style={{ fontSize: 14, color: BRAND.sub, margin: "6px 0 14px" }}>{reason === "feature" || reason === "hard" ? t("Tell us what's in the way. We can usually fix it or set it up for you on a quick call. Or take one of these:") : t("Here's something to make staying easier:")}</p>
           <div className="grid gap-2">
             {order.map((o, i) => (
               <div key={o} style={Object.assign({}, box, { borderColor: i === 0 ? BRAND.gold : BRAND.line })} className="flex items-center justify-between gap-3 flex-wrap">
                 <div style={{ minWidth: 200, flex: 1 }}>
-                  {i === 0 && <div style={{ fontSize: 11, fontWeight: 800, color: BRAND.amber, letterSpacing: "0.08em" }}>BEST FOR YOU</div>}
+                  {i === 0 && <div style={{ fontSize: 11, fontWeight: 800, color: BRAND.amber, letterSpacing: "0.08em" }}>{t("BEST FOR YOU")}</div>}
                   <div style={{ fontWeight: 800, color: BRAND.navy, fontSize: 16 }}>{OFFER_TEXT[o].title}</div>
                   <div style={{ fontSize: 13, color: BRAND.sub }}>{OFFER_TEXT[o].body}</div>
                 </div>
-                <Btn kind={i === 0 ? "gold" : "primary"} small disabled={!!busy} onClick={() => take(o)}>{busy === o ? "Applying…" : OFFER_TEXT[o].cta}</Btn>
+                <Btn kind={i === 0 ? "gold" : "primary"} small disabled={!!busy} onClick={() => take(o)}>{busy === o ? t("Applying…") : OFFER_TEXT[o].cta}</Btn>
               </div>
             ))}
             {(reason === "feature" || reason === "hard" || !order.length) && (
               <div style={box}>
-                <div style={{ fontWeight: 800, color: BRAND.navy, fontSize: 16 }}>Free help from a real person</div>
-                <div style={{ fontSize: 13, color: BRAND.sub, marginBottom: 8 }}>Call or text {SUPPORT.phone}, or email {SUPPORT.email}. We'll set it up with you.</div>
-                <a href={"tel:" + SUPPORT.phone.replace(/[^\d+]/g, "")} style={{ textDecoration: "none" }}><Btn small kind="ghost">Call {SUPPORT.phone}</Btn></a>
+                <div style={{ fontWeight: 800, color: BRAND.navy, fontSize: 16 }}>{t("Free help from a real person")}</div>
+                <div style={{ fontSize: 13, color: BRAND.sub, marginBottom: 8 }}>{t("Call or text")} {SUPPORT.phone}{t(", or email")} {SUPPORT.email}{t(". We'll set it up with you.")}</div>
+                <a href={"tel:" + SUPPORT.phone.replace(/[^\d+]/g, "")} style={{ textDecoration: "none" }}><Btn small kind="ghost">{t("Call")} {SUPPORT.phone}</Btn></a>
               </div>
             )}
           </div>
           <div style={{ borderTop: `1px solid ${BRAND.line}`, marginTop: 16, paddingTop: 14 }} className="flex gap-2 flex-wrap items-center">
-            <Btn kind="danger" disabled={!!busy} onClick={cancel}>{busy === "cancel" ? "Cancelling…" : "No thanks, cancel my plan"}</Btn>
-            <Btn kind="ghost" onClick={onClose}>Keep my plan</Btn>
+            <Btn kind="danger" disabled={!!busy} onClick={cancel}>{busy === "cancel" ? t("Cancelling…") : t("No thanks, cancel my plan")}</Btn>
+            <Btn kind="ghost" onClick={onClose}>{t("Keep my plan")}</Btn>
           </div>
-          <p style={{ fontSize: 12, color: BRAND.sub, marginTop: 8 }}>If you cancel, your plan stays active until the end of what you've paid for, and you can turn it back on any time before then.</p>
+          <p style={{ fontSize: 12, color: BRAND.sub, marginTop: 8 }}>{t("If you cancel, your plan stays active until the end of what you've paid for, and you can turn it back on any time before then.")}</p>
         </>}
 
         {step === "done" && result && <>
-          <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 26, fontWeight: 700, color: result.saved ? BRAND.green : BRAND.navy }}>{result.saved ? "DONE — THANKS FOR STAYING!" : "YOUR PLAN IS CANCELLED"}</div>
+          <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 26, fontWeight: 700, color: result.saved ? BRAND.green : BRAND.navy }}>{result.saved ? t("DONE — THANKS FOR STAYING!") : t("YOUR PLAN IS CANCELLED")}</div>
           <p style={{ fontSize: 14, color: BRAND.sub, margin: "8px 0 16px" }}>
             {result.saved ? OFFER_TEXT[result.saved].title + " is applied to your account. Nothing else changes." : "You can keep using " + PRODUCT + " until " + (result.until ? fmtDay(result.until) : "the end of your billing period") + ". Changed your mind? Turn it back on from Settings → Plan & billing."}
           </p>
-          <Btn onClick={onClose}>Close</Btn>
+          <Btn onClick={onClose}>{t("Close")}</Btn>
         </>}
       </div>
     </div>
   );
 }
 
+function NativePlanStatus({ billing, notify, onBilling }) {
+  const [busy, setBusy] = useState(false);
+  if (!billing || billing.exempt || !billing.enabled) return null;
+  const cancel = async () => {
+    if (!window.confirm("Cancel renewal of your current subscription? Access continues through the current paid period.")) return;
+    setBusy(true);
+    try { const next = await billingCall("cancel", { reason: "Cancelled in Android app" }); onBilling(next); notify(t("Subscription renewal cancelled.")); }
+    catch (error) { notify(error.message || t("Cancellation could not be completed.")); }
+    setBusy(false);
+  };
+  return <Card style={{ marginBottom: 14 }}><h3 style={{ color: BRAND.navy, fontSize: 20, marginBottom: 10 }}>{t("ACCOUNT PLAN")}</h3><p>{PLAN_LABEL[billing.plan] || t("Company account")} · {BILL_STATUS[billing.billingStatus] || billing.billingStatus || t("Active")}</p>
+    {billing.hasCard && !billing.cancelAtPeriodEnd && <div className="mt-3"><Btn kind="ghost" disabled={busy} onClick={cancel}>{busy ? t("Cancelling…") : t("Cancel subscription renewal")}</Btn></div>}
+    {billing.cancelAtPeriodEnd && <p className="mt-2">{t("Renewal cancelled.")}</p>}
+  </Card>;
+}
+
 function BillingCard({ billing, notify, onBilling }) {
+  if (IS_PLAY_APP) return <NativePlanStatus billing={billing} notify={notify} onBilling={onBilling} />;
   const [cancelOpen, setCancelOpen] = useState(false);
   const [resuming, setResuming] = useState(false);
   if (!billing || billing.exempt || !billing.enabled) return null;
   const card = { check: { ok: "Card confirmed ($1 hold released)", declined: "Card was declined on the $1 check — update it", needs_auth: "Your bank wants to confirm the card — update it", failed: "Card check didn't go through — update it" } };
   return (
     <Card>
-      <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 20, fontWeight: 700, color: BRAND.navy, marginBottom: 6 }}>PLAN & BILLING</div>
+      <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 20, fontWeight: 700, color: BRAND.navy, marginBottom: 6 }}>{t("PLAN & BILLING")}</div>
       {billing.hasCard ? (
         <>
           <div style={{ fontSize: 14, lineHeight: 1.7 }}>
-            <div>Plan: <strong>{PLAN_LABEL[billing.plan] || billing.plan}</strong> · {BILL_STATUS[billing.billingStatus] || billing.billingStatus}</div>
-            {billing.billingStatus === "trialing" && billing.trialEnds && <div>Free until <strong>{fmtDay(billing.trialEnds)}</strong> or your {billing.quoteLimit || 7}th quote ({billing.quotesUsed || 0} used so far), whichever comes first.</div>}
-            {billing.billingStatus === "active" && billing.currentPeriodEnd && <div>{billing.cancelAtPeriodEnd ? "Ends" : "Renews"} on <strong>{fmtDay(billing.currentPeriodEnd)}</strong>.</div>}
-            {billing.cancelAtPeriodEnd && billing.billingStatus === "trialing" && <div style={{ color: BRAND.amber }}>Set to cancel — you won't be charged.</div>}
+            <div>{t("Plan:")} <strong>{PLAN_LABEL[billing.plan] || billing.plan}</strong> · {BILL_STATUS[billing.billingStatus] || billing.billingStatus}</div>
+            {billing.billingStatus === "trialing" && billing.trialEnds && <div>{t("Free until")} <strong>{fmtDay(billing.trialEnds)}</strong> {t("or your")} {billing.quoteLimit || 7}{t("th quote (")}{billing.quotesUsed || 0} {t("used so far), whichever comes first.")}</div>}
+            {billing.billingStatus === "active" && billing.currentPeriodEnd && <div>{billing.cancelAtPeriodEnd ? t("Ends") : t("Renews")} on <strong>{fmtDay(billing.currentPeriodEnd)}</strong>.</div>}
+            {billing.cancelAtPeriodEnd && billing.billingStatus === "trialing" && <div style={{ color: BRAND.amber }}>{t("Set to cancel — you won't be charged.")}</div>}
             {billing.cardCheck && <div style={{ color: billing.cardCheck === "ok" ? BRAND.green : BRAND.red, fontSize: 13 }}>{card.check[billing.cardCheck] || ""}</div>}
           </div>
-          {billing.cancelAtPeriodEnd && <div style={{ background: "#FBF3DE", borderRadius: 8, padding: "10px 12px", fontSize: 13.5, marginTop: 8 }}>
-            Your plan is set to end on <b>{fmtDay(billing.currentPeriodEnd || billing.trialEnds)}</b>.
-            <div className="mt-2"><Btn small kind="gold" disabled={resuming} onClick={async () => { setResuming(true); try { const b = await billingCall("resume"); onBilling && onBilling(b); notify("Welcome back — your plan will keep going."); } catch (e) { notify(e.message); } setResuming(false); }}>{resuming ? "Turning back on…" : "Keep my plan"}</Btn></div>
+          {billing.cancelAtPeriodEnd && <div style={{ background: "#FBF3DE", borderRadius: 8, padding: "10px 12px", fontSize: 13.5, marginTop: 8 }}>{t("Your plan is set to end on")} <b>{fmtDay(billing.currentPeriodEnd || billing.trialEnds)}</b>.
+            <div className="mt-2"><Btn small kind="gold" disabled={resuming} onClick={async () => { setResuming(true); try { const b = await billingCall("resume"); onBilling && onBilling(b); notify(t("Welcome back — your plan will keep going.")); } catch (e) { notify(e.message); } setResuming(false); }}>{resuming ? t("Turning back on…") : t("Keep my plan")}</Btn></div>
           </div>}
           <div className="mt-3 flex gap-2 flex-wrap items-center"><ManageBillingBtn notify={notify} />
-            {!billing.cancelAtPeriodEnd && ["trialing", "active", "past_due"].includes(billing.billingStatus) && <button onClick={() => setCancelOpen(true)} style={{ background: "none", border: "none", color: BRAND.sub, textDecoration: "underline", fontSize: 13, cursor: "pointer" }}>Cancel plan</button>}
+            {!billing.cancelAtPeriodEnd && ["trialing", "active", "past_due"].includes(billing.billingStatus) && <button onClick={() => setCancelOpen(true)} style={{ background: "none", border: "none", color: BRAND.sub, textDecoration: "underline", fontSize: 13, cursor: "pointer" }}>{t("Cancel plan")}</button>}
           </div>
-          <p style={{ fontSize: 12, color: BRAND.sub, marginTop: 8 }}>Change card, switch plan or see invoices.</p>
+          <p style={{ fontSize: 12, color: BRAND.sub, marginTop: 8 }}>{t("Change card, switch plan or see invoices.")}</p>
           {cancelOpen && <CancelFlow billing={billing} onBilling={(b) => onBilling && onBilling(b)} notify={notify} onClose={() => setCancelOpen(false)} />}
         </>
       ) : (
         <>
-          <p style={{ fontSize: 13.5, color: BRAND.sub, marginBottom: 12 }}>{billing.access === "trial" ? `Free trial: ${billing.quotesUsed || 0} of ${billing.quoteLimit || 7} quotes used · ${billing.trialDaysLeft} days left.` : "Your free trial has ended."}</p>
+          <p style={{ fontSize: 13.5, color: BRAND.sub, marginBottom: 12 }}>{billing.access === "trial" ? `Free trial: ${billing.quotesUsed || 0} of ${billing.quoteLimit || 7} quotes used · ${billing.trialDaysLeft} days left.` : t("Your free trial has ended.")}</p>
           <PlanPicker billing={billing} onError={notify} />
         </>
       )}
-      {billing.testMode && <p style={{ fontSize: 12, color: BRAND.amber, marginTop: 8 }}>Billing is in TEST MODE.</p>}
+      {billing.testMode && <p style={{ fontSize: 12, color: BRAND.amber, marginTop: 8 }}>{t("Billing is in TEST MODE.")}</p>}
     </Card>
   );
 }
@@ -4373,38 +4544,37 @@ function SettingsView({ settings, onSave, quotes, billing, notify, onBilling }) 
   const [s, setS] = useState(settings);
   return (
     <div style={{ maxWidth: 560 }}>
-      <h2 style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 26, fontWeight: 700, color: BRAND.navy, letterSpacing: "0.03em", marginBottom: 14 }}>COMPANY SETTINGS</h2>
+      <h2 style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 26, fontWeight: 700, color: BRAND.navy, letterSpacing: "0.03em", marginBottom: 14 }}>{t("COMPANY SETTINGS")}</h2>
       {TENANT && <BillingCard billing={billing} notify={notify} onBilling={onBilling} />}
       <CompanyProfileCard s={s} setS={setS} />
       {TENANT && <ThumbtackSetup settings={s} quotes={quotes} onPatch={async (p) => { await mergeSettings(p); setS((x) => Object.assign({}, x, p)); }} />}
       <Card>
-        <Field label="Default labor rate ($/hr per crew member)"><input style={inputStyle} type="number" value={s.laborRate} onChange={(e) => setS(Object.assign({}, s, { laborRate: Number(e.target.value) }))} /></Field>
-        <Field label="Default overhead %" hint="Applied on top of labor + materials before profit."><input style={inputStyle} type="number" value={s.overheadPct} onChange={(e) => setS(Object.assign({}, s, { overheadPct: Number(e.target.value) }))} /></Field>
-        <Field label="Default profit margin %"><input style={inputStyle} type="number" value={s.targetMargin} onChange={(e) => setS(Object.assign({}, s, { targetMargin: Number(e.target.value) }))} /></Field>
-        <Field label="Minimum profit margin %" hint="'Price to win' never goes below this, even to beat the market. Default 15%."><input style={inputStyle} type="number" value={s.minMargin != null ? s.minMargin : 15} onChange={(e) => setS(Object.assign({}, s, { minMargin: Number(e.target.value) }))} /></Field>
+        <Field label={t("Default labor rate ($/hr per crew member)")}><input style={inputStyle} type="number" value={s.laborRate} onChange={(e) => setS(Object.assign({}, s, { laborRate: Number(e.target.value) }))} /></Field>
+        <Field label={t("Default overhead %")} hint={t("Applied on top of labor + materials before profit.")}><input style={inputStyle} type="number" value={s.overheadPct} onChange={(e) => setS(Object.assign({}, s, { overheadPct: Number(e.target.value) }))} /></Field>
+        <Field label={t("Default profit margin %")}><input style={inputStyle} type="number" value={s.targetMargin} onChange={(e) => setS(Object.assign({}, s, { targetMargin: Number(e.target.value) }))} /></Field>
+        <Field label={t("Minimum profit margin %")} hint={t("'Price to win' never goes below this, even to beat the market. Default 15%.")}><input style={inputStyle} type="number" value={s.minMargin != null ? s.minMargin : 15} onChange={(e) => setS(Object.assign({}, s, { minMargin: Number(e.target.value) }))} /></Field>
         {!TENANT && <div style={{ background: BRAND.paper, borderRadius: 8, padding: 12, marginBottom: 16 }}>
           <label style={{ display: "flex", alignItems: "center", gap: 10, cursor: "pointer" }}>
             <input type="checkbox" style={{ width: 18, height: 18 }} checked={!!s.requireTeamCode} onChange={(e) => setS(Object.assign({}, s, { requireTeamCode: e.target.checked }))} />
-            <span style={{ fontWeight: 700, fontSize: 14 }}>Require a team code to create an account</span>
+            <span style={{ fontWeight: 700, fontSize: 14 }}>{t("Require a team code to create an account")}</span>
           </label>
           <div style={{ fontSize: 12, color: BRAND.sub, marginTop: 6 }}>
             {s.requireTeamCode
-              ? "ON — new associates must enter the code below. Recommended once you go live."
-              : "OFF — anyone who opens the app can create an account. Fine while you're testing; turn this on before you deploy."}
+              ? t("ON — new associates must enter the code below. Recommended once you go live.")
+              : t("OFF — anyone who opens the app can create an account. Fine while you're testing; turn this on before you deploy.")}
           </div>
         </div>}
-        <Field label="Team code" hint={TENANT ? "Give this to your team: they choose 'New team member' on the sign-in screen and type it in. You approve each one. Change it any time to stop new sign-ups." : "Used only when the setting above is ON. Change it any time to lock out unwanted signups."}>
+        <Field label={t("Team code")} hint={TENANT ? "Give this to your team: they choose 'New team member' on the sign-in screen and type it in. You approve each one. Change it any time to stop new sign-ups." : "Used only when the setting above is ON. Change it any time to lock out unwanted signups."}>
           <input style={inputStyle} value={s.teamCode} onChange={(e) => setS(Object.assign({}, s, { teamCode: e.target.value.toUpperCase() }))} />
         </Field>
-        <Field label="Owner recovery key" hint="Set this now and write it down somewhere safe. If you ever forget your PIN, this is how you get back in without erasing your quotes. Keep it private — do not give it to associates.">
-          <input style={inputStyle} value={s.recoveryKey || ""} onChange={(e) => setS(Object.assign({}, s, { recoveryKey: e.target.value.toUpperCase() }))} placeholder="e.g. JTPRO-RECOVER-9142" />
+        <Field label={t("Owner recovery key")} hint={t("Set this now and write it down somewhere safe. If you ever forget your PIN, this is how you get back in without erasing your quotes. Keep it private — do not give it to associates.")}>
+          <input style={inputStyle} value={s.recoveryKey || ""} onChange={(e) => setS(Object.assign({}, s, { recoveryKey: e.target.value.toUpperCase() }))} placeholder={t("e.g. JTPRO-RECOVER-9142")} />
         </Field>
-        <Btn kind="gold" onClick={() => onSave(s)}>Save settings</Btn>
+        <Btn kind="gold" onClick={() => onSave(s)}>{t("Save settings")}</Btn>
       </Card>
       <Card style={{ marginTop: 14, background: "#FBF3DE", border: "none" }}>
         <div style={{ fontSize: 13, color: BRAND.ink }}>
-          <strong>Control & security in place:</strong> PIN sign-in with a team code required to register · drafts autosave to your view the moment an associate starts typing · quotes carry a DRAFT · NOT APPROVED watermark and cannot be printed or saved as PDF until you approve them · no one can delete a quote · every sign-in, draft, edit, preview, and print is recorded in the activity log · internal cost/profit figures never appear on client documents.
-        </div>
+          <strong>{t("Control & security in place:")}</strong> {t("PIN sign-in with a team code required to register · drafts autosave to your view the moment an associate starts typing · quotes carry a DRAFT · NOT APPROVED watermark and cannot be printed or saved as PDF until you approve them · no one can delete a quote · every sign-in, draft, edit, preview, and print is recorded in the activity log · internal cost/profit figures never appear on client documents.")}</div>
       </Card>
     </div>
   );
@@ -4419,12 +4589,13 @@ const PAY_METHODS = ["Cash", "Check", "Zelle", "Card", "Cash App", "Venmo", "Ban
 const paymentsOf = (q) => (q && Array.isArray(q.payments) ? q.payments : []);
 const paidOf = (q) => paymentsOf(q).reduce((n, p) => n + (Number(p.amount) || 0), 0);
 const todayISO = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
-const fmtDay2 = (ymd) => { try { return new Date(ymd + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }); } catch { return ymd; } };
+const fmtDay2 = (ymd) => { try { return new Date(ymd + "T12:00:00").toLocaleDateString(LANG === "es" ? "es-US" : "en-US", { month: "short", day: "numeric", year: "numeric" }); } catch { return ymd; } };
 
 function ReceiptModal({ quote: liveQuote, settings, me, onSave: saveQuote, onClose, notify }) {
   /* Show what was just saved right away, even before the database echoes it back. */
   const [saved, setSaved] = useState(null);
   const quote = saved && String(saved.updatedAt || "") >= String(liveQuote.updatedAt || "") ? saved : liveQuote;
+  const t = docT(quote && quote.lang);
   const onSave = async (next) => { setSaved(next); await saveQuote(next); };
   const contract = wonValue(quote, settings);
   const paid = paidOf(quote);
@@ -4461,14 +4632,14 @@ function ReceiptModal({ quote: liveQuote, settings, me, onSave: saveQuote, onClo
   };
   const createInvoice = async () => {
     const amt = Math.round((parseFloat(String(iAmt).replace(/[^0-9.]/g, "")) || 0) * 100) / 100;
-    if (!(amt > 0)) return setErr("Enter the amount to invoice.");
-    if (iLink.trim() && !/^https?:\/\//i.test(iLink.trim())) return setErr("The payment link should start with https://");
+    if (!(amt > 0)) return setErr(t("Enter the amount to invoice."));
+    if (iLink.trim() && !/^https?:\/\//i.test(iLink.trim())) return setErr(t("The payment link should start with https://"));
     setErr(""); setBusy("inv");
     const n = invs.length + 1, issued = todayISO(), days = parseInt(iTerms, 10) || 0;
     const v = { id: uid(), no: "INV-" + quote.quoteNo + (n > 1 ? "-" + n : ""), amount: amt, issued, due: addDays(issued, days), terms: days, payLink: iLink.trim(), how: iHow.trim(), note: iNote.trim(), by: me ? me.name : "", at: new Date().toISOString() };
     const next = Object.assign({}, quote, { invoices: invs.concat([v]), updatedAt: v.at, history: (quote.history || []).concat([{ at: v.at, by: v.by, action: "Invoice " + v.no + " created for " + money(amt) }]) });
-    try { await onSave(next); try { window.localStorage.setItem("siq:payLink", v.payLink); window.localStorage.setItem("siq:payHow", v.how); } catch (e) {} setInvId(v.id); notify("Invoice " + v.no + " created"); }
-    catch (e) { setErr("Couldn't save the invoice. Try again."); }
+    try { await onSave(next); try { window.localStorage.setItem("siq:payLink", v.payLink); window.localStorage.setItem("siq:payHow", v.how); } catch (e) {} setInvId(v.id); notify(t("Invoice ") + v.no + t(" created")); }
+    catch (e) { setErr(t("Couldn't save the invoice. Try again.")); }
     setBusy("");
   };
   const removeInv = async (v) => {
@@ -4487,7 +4658,7 @@ function ReceiptModal({ quote: liveQuote, settings, me, onSave: saveQuote, onClo
 
   const record = async () => {
     const amt = Math.round((parseFloat(String(amount).replace(/[^0-9.]/g, "")) || 0) * 100) / 100;
-    if (!(amt > 0)) return setErr("Enter the amount the client paid.");
+    if (!(amt > 0)) return setErr(t("Enter the amount the client paid."));
     setErr(""); setBusy("save");
     const n = pays.length + 1;
     const pay = { id: uid(), receiptNo: "R-" + quote.quoteNo + (n > 1 ? "-" + n : ""), amount: amt, method, ref: ref.trim(), date, note: note.trim(), by: me ? me.name : "", at: new Date().toISOString() };
@@ -4495,8 +4666,8 @@ function ReceiptModal({ quote: liveQuote, settings, me, onSave: saveQuote, onClo
       payments: pays.concat([pay]), updatedAt: new Date().toISOString(),
       history: (quote.history || []).concat([{ at: pay.at, by: pay.by, action: "Payment received " + money(amt) + " (" + method + ") — receipt " + pay.receiptNo }]),
     });
-    try { await onSave(next); logActivity(pay.by, "Recorded payment " + money(amt) + " · receipt " + pay.receiptNo, quote.quoteNo); setShowId(pay.id); notify("Receipt " + pay.receiptNo + " created"); }
-    catch (e) { setErr("Couldn't save the payment. Try again."); }
+    try { await onSave(next); logActivity(pay.by, "Recorded payment " + money(amt) + " · receipt " + pay.receiptNo, quote.quoteNo); setShowId(pay.id); notify(t("Receipt ") + pay.receiptNo + t(" created")); }
+    catch (e) { setErr(t("Couldn't save the payment. Try again.")); }
     setBusy("");
   };
   const removePay = async (p) => {
@@ -4513,13 +4684,13 @@ function ReceiptModal({ quote: liveQuote, settings, me, onSave: saveQuote, onClo
     const el = document.getElementById(mode === "inv" ? "invoice-doc" : "receipt-doc");
     const sx = window.scrollX, sy = window.scrollY; window.scrollTo(0, 0);
     try {
-      return await lib().set({ margin: [8, 8, 8, 8], filename: fileName, image: { type: "jpeg", quality: 0.95 }, html2canvas: { scale: 2, useCORS: true, backgroundColor: "#ffffff", scrollX: 0, scrollY: 0 }, jsPDF: { unit: "mm", format: "letter", orientation: "portrait" } }).from(el).outputPdf("blob");
+      return await lib().set({ margin: [8, 8, 8, 8], filename: fileName, image: { type: "jpeg", quality: 0.95 }, html2canvas: { scale: 2, useCORS: true, backgroundColor: "#ffffff", scrollX: 0, scrollY: 0 }, jsPDF: { unit: "mm", format: "letter", orientation: "portrait" } }).from(await nativePdfDocument(el)).outputPdf("blob");
     } finally { window.scrollTo(sx, sy); }
   };
   const download = async () => {
     setBusy("pdf");
     try { const blob = await makePdf(); const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = fileName; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
-    catch (e) { setErr("Couldn't make the PDF. Use Print instead."); }
+    catch (e) { setErr(t("Couldn't make the PDF. Use Print instead.")); }
     setBusy("");
   };
   const canShare = typeof navigator !== "undefined" && !!navigator.share && !!navigator.canShare;
@@ -4531,7 +4702,7 @@ function ReceiptModal({ quote: liveQuote, settings, me, onSave: saveQuote, onClo
       const first = (quote.clientName || "").split(" ")[0];
       await navigator.share({ files: [file], title: fileName, text: mode === "inv" ? invText(invShown) : "Hi" + (first ? " " + first : "") + ", thank you for your payment. Here is your receipt from " + COMPANY.name + " (" + shown.receiptNo + "). — " + (COMPANY.signer || COMPANY.name) });
       if (mode === "inv") logInvSent(invShown, "share");
-    } catch (e) { if (e && e.name !== "AbortError") setErr(e.message || "Couldn't share."); }
+    } catch (e) { if (e && e.name !== "AbortError") setErr(e.message || t("Couldn't share.")); }
     setBusy("");
   };
   const paidThrough = shown ? pays.slice(0, pays.findIndex((p) => p.id === shown.id) + 1).reduce((n, p) => n + (Number(p.amount) || 0), 0) : 0;
@@ -4541,7 +4712,7 @@ function ReceiptModal({ quote: liveQuote, settings, me, onSave: saveQuote, onClo
   const saveQ = async (patch, action, okMsg) => {
     const at = new Date().toISOString();
     const next = Object.assign({}, quote, patch, { updatedAt: at, history: (quote.history || []).concat(action ? [{ at, by: me ? me.name : "", action }] : []) });
-    try { await onSave(next); if (okMsg) notify(okMsg); return true; } catch (e) { setErr("Couldn't save. Try again."); return false; }
+    try { await onSave(next); if (okMsg) notify(okMsg); return true; } catch (e) { setErr(t("Couldn't save. Try again.")); return false; }
   };
 
   /* ---- SCHEDULE ---- */
@@ -4551,8 +4722,8 @@ function ReceiptModal({ quote: liveQuote, settings, me, onSave: saveQuote, onClo
   const [sCrew, setSCrew] = useState(sch0.crew || "");
   const [sNote, setSNote] = useState(sch0.notes || "");
   const saveSchedule = async () => {
-    if (!sStart) return setErr("Pick the start date.");
-    if (sEnd && sEnd < sStart) return setErr("The end date is before the start date.");
+    if (!sStart) return setErr(t("Pick the start date."));
+    if (sEnd && sEnd < sStart) return setErr(t("The end date is before the start date."));
     setErr(""); setBusy("sch");
     await saveQ({ schedule: { start: sStart, end: sEnd, crew: sCrew.trim(), notes: sNote.trim(), setBy: me ? me.name : "" } }, "Scheduled start " + fmtDay2(sStart) + (sEnd ? " to " + fmtDay2(sEnd) : ""), "Job scheduled");
     setBusy("");
@@ -4576,8 +4747,8 @@ function ReceiptModal({ quote: liveQuote, settings, me, onSave: saveQuote, onClo
   const [cAmt, setCAmt] = useState("");
   const addCO = async () => {
     const amt = Math.round((parseFloat(String(cAmt).replace(/[^0-9.\-]/g, "")) || 0) * 100) / 100;
-    if (cDesc.trim().length < 3) return setErr("Describe the change in a few words.");
-    if (!amt) return setErr("Enter the amount (use a minus for a credit).");
+    if (cDesc.trim().length < 3) return setErr(t("Describe the change in a few words."));
+    if (!amt) return setErr(t("Enter the amount (use a minus for a credit)."));
     setErr(""); setBusy("co");
     const n = cos.length + 1;
     const c = { id: uid(), no: "CO-" + quote.quoteNo + "-" + n, desc: cDesc.trim(), amount: amt, status: "pending", at: new Date().toISOString(), by: me ? me.name : "" };
@@ -4595,54 +4766,54 @@ function ReceiptModal({ quote: liveQuote, settings, me, onSave: saveQuote, onClo
       <div style={{ maxWidth: 720, margin: "0 auto" }} onClick={(e) => e.stopPropagation()}>
         <div style={{ background: "#fff", borderRadius: 12, padding: 18, marginBottom: 12 }}>
           <div className="flex justify-between items-center flex-wrap gap-2">
-            <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 22, fontWeight: 700, color: BRAND.navy }}>JOB · {quote.quoteNo} · {quote.clientName}</div>
-            <Btn small kind="ghost" onClick={onClose}>Close</Btn>
+            <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 22, fontWeight: 700, color: BRAND.navy }}>{t("JOB ·")} {quote.quoteNo} · {quote.clientName}</div>
+            <Btn small kind="ghost" onClick={onClose}>{t("Close")}</Btn>
           </div>
           <div className="flex gap-2 mb-2">
-            <Btn small kind={mode === "pay" ? "gold" : "ghost"} onClick={() => { setMode("pay"); setErr(""); }}>Payments &amp; receipts</Btn>
-            <Btn small kind={mode === "inv" ? "gold" : "ghost"} onClick={() => { setMode("inv"); setErr(""); }}>Invoices{invs.length ? " (" + invs.length + ")" : ""}</Btn>
-            <Btn small kind={mode === "sch" ? "gold" : "ghost"} onClick={() => { setMode("sch"); setErr(""); }}>Schedule</Btn>
-            <Btn small kind={mode === "co" ? "gold" : "ghost"} onClick={() => { setMode("co"); setErr(""); }}>Change orders{cos.length ? " (" + cos.length + ")" : ""}</Btn>
+            <Btn small kind={mode === "pay" ? "gold" : "ghost"} onClick={() => { setMode("pay"); setErr(""); }}>{t("Payments & receipts")}</Btn>
+            <Btn small kind={mode === "inv" ? "gold" : "ghost"} onClick={() => { setMode("inv"); setErr(""); }}>{t("Invoices")}{invs.length ? " (" + invs.length + ")" : ""}</Btn>
+            <Btn small kind={mode === "sch" ? "gold" : "ghost"} onClick={() => { setMode("sch"); setErr(""); }}>{t("Schedule")}</Btn>
+            <Btn small kind={mode === "co" ? "gold" : "ghost"} onClick={() => { setMode("co"); setErr(""); }}>{t("Change orders")}{cos.length ? " (" + cos.length + ")" : ""}</Btn>
           </div>
-          <div style={{ fontSize: 14, margin: "6px 0 10px" }}>Job total <b>{money(contract)}</b> · paid <b style={{ color: BRAND.green }}>{money(paid)}</b> · balance <b style={{ color: balance > 0 ? BRAND.amber : BRAND.green }}>{money(balance)}</b></div>
+          <div style={{ fontSize: 14, margin: "6px 0 10px" }}>{t("Job total")} <b>{money(contract)}</b> {t("· paid")} <b style={{ color: BRAND.green }}>{money(paid)}</b> {t("· balance")} <b style={{ color: balance > 0 ? BRAND.amber : BRAND.green }}>{money(balance)}</b></div>
           {mode === "pay" && pays.length > 0 && <div style={{ marginBottom: 12 }}>
             {pays.map((p) => (
               <div key={p.id} className="flex justify-between items-center gap-2 flex-wrap" style={{ borderTop: `1px solid ${BRAND.line}`, padding: "7px 0", fontSize: 13.5 }}>
                 <span><b>{p.receiptNo}</b> · {fmtDay2(p.date)} · {p.method}{p.ref ? " #" + p.ref : ""} · <b>{money(p.amount)}</b></span>
-                <span className="flex gap-2"><Btn small kind={showId === p.id ? "gold" : "ghost"} onClick={() => setShowId(p.id)}>View receipt</Btn><Btn small kind="danger" onClick={() => removePay(p)}>Delete</Btn></span>
+                <span className="flex gap-2"><Btn small kind={showId === p.id ? "gold" : "ghost"} onClick={() => setShowId(p.id)}>{t("View receipt")}</Btn><Btn small kind="danger" onClick={() => removePay(p)}>{t("Delete")}</Btn></span>
               </div>
             ))}
           </div>}
           {mode === "pay" && balance > 0 && <>
-            <div style={{ fontSize: 12, fontWeight: 700, color: BRAND.sub, letterSpacing: "0.06em", margin: "6px 0" }}>{pays.length ? "RECORD ANOTHER PAYMENT" : "RECORD THE PAYMENT"}</div>
+            <div style={{ fontSize: 12, fontWeight: 700, color: BRAND.sub, letterSpacing: "0.06em", margin: "6px 0" }}>{pays.length ? t("RECORD ANOTHER PAYMENT") : t("RECORD THE PAYMENT")}</div>
             <div className="grid gap-x-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))" }}>
-              <Field label="Amount received"><input style={inputStyle} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
-              <Field label="Paid by"><select style={inputStyle} value={method} onChange={(e) => setMethod(e.target.value)}>{PAY_METHODS.map((m) => <option key={m}>{m}</option>)}</select></Field>
-              <Field label="Date received"><input style={inputStyle} type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
-              <Field label="Check / ref # (optional)"><input style={inputStyle} value={ref} onChange={(e) => setRef(e.target.value)} /></Field>
+              <Field label={t("Amount received")}><input style={inputStyle} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
+              <Field label={t("Paid by")}><select style={inputStyle} value={method} onChange={(e) => setMethod(e.target.value)}>{PAY_METHODS.map((m) => <option key={m}>{m}</option>)}</select></Field>
+              <Field label={t("Date received")}><input style={inputStyle} type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+              <Field label={t("Check / ref # (optional)")}><input style={inputStyle} value={ref} onChange={(e) => setRef(e.target.value)} /></Field>
             </div>
-            <Field label="Note on receipt (optional)"><input style={inputStyle} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. 50% deposit, balance due on completion" /></Field>
-            <Btn kind="gold" disabled={!!busy} onClick={record}>{busy === "save" ? "Saving…" : "Save payment & create receipt"}</Btn>
+            <Field label={t("Note on receipt (optional)")}><input style={inputStyle} value={note} onChange={(e) => setNote(e.target.value)} placeholder={t("e.g. 50% deposit, balance due on completion")} /></Field>
+            <Btn kind="gold" disabled={!!busy} onClick={record}>{busy === "save" ? t("Saving…") : t("Save payment & create receipt")}</Btn>
           </>}
-          {mode === "pay" && balance <= 0 && pays.length > 0 && <div style={{ color: BRAND.green, fontWeight: 700, fontSize: 14 }}>Paid in full.</div>}
+          {mode === "pay" && balance <= 0 && pays.length > 0 && <div style={{ color: BRAND.green, fontWeight: 700, fontSize: 14 }}>{t("Paid in full.")}</div>}
           {mode === "sch" && <>
-            <div style={{ fontSize: 12, fontWeight: 700, color: BRAND.sub, letterSpacing: "0.06em", margin: "6px 0" }}>{sch0.start ? "JOB SCHEDULE" : "SCHEDULE THIS JOB"}</div>
+            <div style={{ fontSize: 12, fontWeight: 700, color: BRAND.sub, letterSpacing: "0.06em", margin: "6px 0" }}>{sch0.start ? t("JOB SCHEDULE") : t("SCHEDULE THIS JOB")}</div>
             <div className="grid gap-x-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))" }}>
-              <Field label="Start date"><input style={inputStyle} type="date" value={sStart} onChange={(e) => setSStart(e.target.value)} /></Field>
-              <Field label="Finish date (optional)"><input style={inputStyle} type="date" value={sEnd} onChange={(e) => setSEnd(e.target.value)} /></Field>
+              <Field label={t("Start date")}><input style={inputStyle} type="date" value={sStart} onChange={(e) => setSStart(e.target.value)} /></Field>
+              <Field label={t("Finish date (optional)")}><input style={inputStyle} type="date" value={sEnd} onChange={(e) => setSEnd(e.target.value)} /></Field>
             </div>
-            <Field label="Crew / who is going"><input style={inputStyle} value={sCrew} onChange={(e) => setSCrew(e.target.value)} placeholder="e.g. Marcus + 2 helpers" /></Field>
-            <Field label="Notes (gate code, materials to bring…)"><input style={inputStyle} value={sNote} onChange={(e) => setSNote(e.target.value)} /></Field>
+            <Field label={t("Crew / who is going")}><input style={inputStyle} value={sCrew} onChange={(e) => setSCrew(e.target.value)} placeholder={t("e.g. Marcus + 2 helpers")} /></Field>
+            <Field label={t("Notes (gate code, materials to bring…)")}><input style={inputStyle} value={sNote} onChange={(e) => setSNote(e.target.value)} /></Field>
             <div className="flex gap-2 flex-wrap">
-              <Btn kind="gold" disabled={!!busy} onClick={saveSchedule}>{busy === "sch" ? "Saving…" : "Save schedule"}</Btn>
+              <Btn kind="gold" disabled={!!busy} onClick={saveSchedule}>{busy === "sch" ? t("Saving…") : t("Save schedule")}</Btn>
               {sch0.start && <>
-                <Btn kind="ghost" onClick={icsFile}>Add to my calendar</Btn>
-                {phoneDigits && <a href={"sms:" + phoneDigits + "?&body=" + encodeURIComponent(schText())} style={{ textDecoration: "none" }}><Btn kind="ghost">Text the client</Btn></a>}
-                {quote.clientEmail && <a href={"mailto:" + quote.clientEmail + "?subject=" + encodeURIComponent("Your project start date — " + COMPANY.name) + "&body=" + encodeURIComponent(schText())} style={{ textDecoration: "none" }}><Btn kind="ghost">Email the client</Btn></a>}
-                <Btn kind="danger" onClick={clearSchedule}>Remove</Btn>
+                <Btn kind="ghost" onClick={icsFile}>{t("Add to my calendar")}</Btn>
+                {phoneDigits && <a href={"sms:" + phoneDigits + "?&body=" + encodeURIComponent(schText())} style={{ textDecoration: "none" }}><Btn kind="ghost">{t("Text the client")}</Btn></a>}
+                {quote.clientEmail && <a href={"mailto:" + quote.clientEmail + "?subject=" + encodeURIComponent("Your project start date — " + COMPANY.name) + "&body=" + encodeURIComponent(schText())} style={{ textDecoration: "none" }}><Btn kind="ghost">{t("Email the client")}</Btn></a>}
+                <Btn kind="danger" onClick={clearSchedule}>{t("Remove")}</Btn>
               </>}
             </div>
-            {sch0.start && <div style={{ fontSize: 13, color: BRAND.sub, marginTop: 8 }}>Saved: starts <b>{fmtDay2(sch0.start)}</b>{sch0.end ? " · finishes " + fmtDay2(sch0.end) : ""}. Save any edits above to update it.</div>}
+            {sch0.start && <div style={{ fontSize: 13, color: BRAND.sub, marginTop: 8 }}>{t("Saved: starts")} <b>{fmtDay2(sch0.start)}</b>{sch0.end ? " · finishes " + fmtDay2(sch0.end) : ""}{t(". Save any edits above to update it.")}</div>}
           </>}
           {mode === "co" && <>
             {cos.length > 0 && <div style={{ marginBottom: 12 }}>
@@ -4650,53 +4821,53 @@ function ReceiptModal({ quote: liveQuote, settings, me, onSave: saveQuote, onClo
                 <div key={c.id} style={{ borderTop: `1px solid ${BRAND.line}`, padding: "8px 0", fontSize: 13.5 }}>
                   <div className="flex justify-between gap-2 flex-wrap"><span><b>{c.no}</b> · {c.desc}</span><span><b>{c.amount < 0 ? "−" + money(-c.amount) : "+" + money(c.amount)}</b> · <b style={{ color: c.status === "approved" ? BRAND.green : c.status === "declined" ? BRAND.red : BRAND.amber }}>{c.status.toUpperCase()}</b></span></div>
                   <div className="flex gap-2 flex-wrap" style={{ marginTop: 6 }}>
-                    {c.status === "pending" && <Btn small kind="gold" onClick={() => setCO(c, "approved")}>Client approved</Btn>}
-                    {c.status === "pending" && <Btn small kind="ghost" onClick={() => setCO(c, "declined")}>Client declined</Btn>}
-                    {c.status !== "pending" && <Btn small kind="ghost" onClick={() => setCO(c, "pending")}>Reopen</Btn>}
-                    {phoneDigits && <a href={"sms:" + phoneDigits + "?&body=" + encodeURIComponent(coText(c))} style={{ textDecoration: "none" }}><Btn small kind="ghost">Text for approval</Btn></a>}
-                    {quote.clientEmail && <a href={"mailto:" + quote.clientEmail + "?subject=" + encodeURIComponent("Change order " + c.no + " — " + COMPANY.name) + "&body=" + encodeURIComponent(coText(c))} style={{ textDecoration: "none" }}><Btn small kind="ghost">Email</Btn></a>}
-                    <Btn small kind="danger" onClick={() => delCO(c)}>Delete</Btn>
+                    {c.status === "pending" && <Btn small kind="gold" onClick={() => setCO(c, "approved")}>{t("Client approved")}</Btn>}
+                    {c.status === "pending" && <Btn small kind="ghost" onClick={() => setCO(c, "declined")}>{t("Client declined")}</Btn>}
+                    {c.status !== "pending" && <Btn small kind="ghost" onClick={() => setCO(c, "pending")}>{t("Reopen")}</Btn>}
+                    {phoneDigits && <a href={"sms:" + phoneDigits + "?&body=" + encodeURIComponent(coText(c))} style={{ textDecoration: "none" }}><Btn small kind="ghost">{t("Text for approval")}</Btn></a>}
+                    {quote.clientEmail && <a href={"mailto:" + quote.clientEmail + "?subject=" + encodeURIComponent("Change order " + c.no + " — " + COMPANY.name) + "&body=" + encodeURIComponent(coText(c))} style={{ textDecoration: "none" }}><Btn small kind="ghost">{t("Email")}</Btn></a>}
+                    <Btn small kind="danger" onClick={() => delCO(c)}>{t("Delete")}</Btn>
                   </div>
                 </div>
               ))}
             </div>}
-            <div style={{ fontSize: 12, fontWeight: 700, color: BRAND.sub, letterSpacing: "0.06em", margin: "6px 0" }}>NEW CHANGE ORDER</div>
-            <Field label="What changed"><input style={inputStyle} value={cDesc} onChange={(e) => setCDesc(e.target.value)} placeholder="e.g. Add second coat in hallway, replace rotted fascia" /></Field>
-            <Field label="Amount (minus for a credit)"><input style={inputStyle} inputMode="decimal" value={cAmt} onChange={(e) => setCAmt(e.target.value)} placeholder="450" /></Field>
-            <Btn kind="gold" disabled={!!busy} onClick={addCO}>{busy === "co" ? "Saving…" : "Create change order"}</Btn>
-            <div style={{ fontSize: 12, color: BRAND.sub, marginTop: 6 }}>Send it to the client for a YES, then tap "Client approved". Approved change orders update the job total, balance, invoices and revenue. Approved total so far: <b>{money(coTotal(quote))}</b>.</div>
+            <div style={{ fontSize: 12, fontWeight: 700, color: BRAND.sub, letterSpacing: "0.06em", margin: "6px 0" }}>{t("NEW CHANGE ORDER")}</div>
+            <Field label={t("What changed")}><input style={inputStyle} value={cDesc} onChange={(e) => setCDesc(e.target.value)} placeholder={t("e.g. Add second coat in hallway, replace rotted fascia")} /></Field>
+            <Field label={t("Amount (minus for a credit)")}><input style={inputStyle} inputMode="decimal" value={cAmt} onChange={(e) => setCAmt(e.target.value)} placeholder="450" /></Field>
+            <Btn kind="gold" disabled={!!busy} onClick={addCO}>{busy === "co" ? t("Saving…") : t("Create change order")}</Btn>
+            <div style={{ fontSize: 12, color: BRAND.sub, marginTop: 6 }}>{t("Send it to the client for a YES, then tap \"Client approved\". Approved change orders update the job total, balance, invoices and revenue. Approved total so far:")} <b>{money(coTotal(quote))}</b>.</div>
           </>}
           {mode === "inv" && <>
             {invs.length > 0 && <div style={{ marginBottom: 12 }}>
               {invs.map((v) => { const st = invStatus(v); return (
                 <div key={v.id} className="flex justify-between items-center gap-2 flex-wrap" style={{ borderTop: `1px solid ${BRAND.line}`, padding: "7px 0", fontSize: 13.5 }}>
-                  <span><b>{v.no}</b> · {money(v.amount)} · due {fmtDay2(v.due)} · <b style={{ color: st === "paid" ? BRAND.green : st === "overdue" ? BRAND.red : BRAND.amber }}>{st === "paid" ? "PAID" : st === "overdue" ? "OVERDUE" : "OPEN"}</b></span>
-                  <span className="flex gap-2"><Btn small kind={invId === v.id ? "gold" : "ghost"} onClick={() => setInvId(v.id)}>View invoice</Btn><Btn small kind="danger" onClick={() => removeInv(v)}>Delete</Btn></span>
+                  <span><b>{v.no}</b> · {money(v.amount)} {t("· due")} {fmtDay2(v.due)} · <b style={{ color: st === "paid" ? BRAND.green : st === "overdue" ? BRAND.red : BRAND.amber }}>{st === "paid" ? t("PAID") : st === "overdue" ? t("OVERDUE") : t("OPEN")}</b></span>
+                  <span className="flex gap-2"><Btn small kind={invId === v.id ? "gold" : "ghost"} onClick={() => setInvId(v.id)}>{t("View invoice")}</Btn><Btn small kind="danger" onClick={() => removeInv(v)}>{t("Delete")}</Btn></span>
                 </div>); })}
             </div>}
             {balance > 0 ? <>
-              <div style={{ fontSize: 12, fontWeight: 700, color: BRAND.sub, letterSpacing: "0.06em", margin: "6px 0" }}>{invs.length ? "CREATE ANOTHER INVOICE" : "CREATE AN INVOICE"}</div>
+              <div style={{ fontSize: 12, fontWeight: 700, color: BRAND.sub, letterSpacing: "0.06em", margin: "6px 0" }}>{invs.length ? t("CREATE ANOTHER INVOICE") : t("CREATE AN INVOICE")}</div>
               <div className="grid gap-x-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))" }}>
-                <Field label="Amount to invoice"><input style={inputStyle} inputMode="decimal" value={iAmt} onChange={(e) => setIAmt(e.target.value)} /></Field>
-                <Field label="Due"><select style={inputStyle} value={iTerms} onChange={(e) => setITerms(e.target.value)}><option value="0">On receipt</option><option value="3">In 3 days</option><option value="7">In 7 days</option><option value="14">In 14 days</option><option value="30">In 30 days</option></select></Field>
+                <Field label={t("Amount to invoice")}><input style={inputStyle} inputMode="decimal" value={iAmt} onChange={(e) => setIAmt(e.target.value)} /></Field>
+                <Field label={t("Due")}><select style={inputStyle} value={iTerms} onChange={(e) => setITerms(e.target.value)}><option value="0">{t("On receipt")}</option><option value="3">{t("In 3 days")}</option><option value="7">{t("In 7 days")}</option><option value="14">{t("In 14 days")}</option><option value="30">{t("In 30 days")}</option></select></Field>
               </div>
-              <Field label="Online payment link (optional)"><input style={inputStyle} value={iLink} onChange={(e) => setILink(e.target.value)} placeholder="https:// your Stripe, Square, PayPal or Venmo payment link" /></Field>
-              <Field label="How the client can pay"><input style={inputStyle} value={iHow} onChange={(e) => setIHow(e.target.value)} /></Field>
-              <Field label="Note on invoice (optional)"><input style={inputStyle} value={iNote} onChange={(e) => setINote(e.target.value)} placeholder="e.g. 50% deposit to reserve your dates" /></Field>
-              <Btn kind="gold" disabled={!!busy} onClick={createInvoice}>{busy === "inv" ? "Saving…" : "Create invoice"}</Btn>
-              <div style={{ fontSize: 12, color: BRAND.sub, marginTop: 6 }}>Create a payment link in your own Stripe, Square or PayPal account and paste it here. The client pays you directly. Record the payment under Payments &amp; receipts when it arrives, and the invoice turns PAID.</div>
-            </> : <div style={{ color: BRAND.green, fontWeight: 700, fontSize: 14 }}>Nothing left to invoice. Paid in full.</div>}
+              <Field label={t("Online payment link (optional)")}><input style={inputStyle} value={iLink} onChange={(e) => setILink(e.target.value)} placeholder={t("https:// your Stripe, Square, PayPal or Venmo payment link")} /></Field>
+              <Field label={t("How the client can pay")}><input style={inputStyle} value={iHow} onChange={(e) => setIHow(e.target.value)} /></Field>
+              <Field label={t("Note on invoice (optional)")}><input style={inputStyle} value={iNote} onChange={(e) => setINote(e.target.value)} placeholder={t("e.g. 50% deposit to reserve your dates")} /></Field>
+              <Btn kind="gold" disabled={!!busy} onClick={createInvoice}>{busy === "inv" ? t("Saving…") : t("Create invoice")}</Btn>
+              <div style={{ fontSize: 12, color: BRAND.sub, marginTop: 6 }}>{t("Create a payment link in your own Stripe, Square or PayPal account and paste it here. The client pays you directly. Record the payment under Payments & receipts when it arrives, and the invoice turns PAID.")}</div>
+            </> : <div style={{ color: BRAND.green, fontWeight: 700, fontSize: 14 }}>{t("Nothing left to invoice. Paid in full.")}</div>}
           </>}
           {err && <div style={{ color: BRAND.red, fontSize: 13, marginTop: 8 }}>{err}</div>}
         </div>
 
         {mode === "inv" && invShown && (() => { const v = invShown; const st = invStatus(v); const first = ""; return <>
           <div className="flex justify-end gap-2 mb-2 flex-wrap">
-            {quote.clientPhone && <a href={"sms:" + String(quote.clientPhone).replace(/[^\d+]/g, "") + "?&body=" + encodeURIComponent(invText(v))} onClick={() => logInvSent(v, "text")} style={{ textDecoration: "none" }}><Btn small kind="gold">Text link</Btn></a>}
-            {quote.clientEmail && <a href={"mailto:" + quote.clientEmail + "?subject=" + encodeURIComponent("Invoice " + v.no + " from " + COMPANY.name) + "&body=" + encodeURIComponent(invText(v))} onClick={() => logInvSent(v, "email")} style={{ textDecoration: "none" }}><Btn small kind="gold">Email</Btn></a>}
-            {canShare && <Btn small kind="gold" disabled={!!busy} onClick={share}>{busy === "share" ? "Making PDF…" : "Send PDF"}</Btn>}
-            <Btn small kind="primary" disabled={!!busy} onClick={download}>{busy === "pdf" ? "Making PDF…" : "Download PDF"}</Btn>
-            <button onClick={() => window.print()} style={{ background: "transparent", color: "#fff", border: "1.5px solid rgba(255,255,255,0.5)", padding: "6px 14px", borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: "pointer" }}>Print</button>
+            {quote.clientPhone && <a href={"sms:" + String(quote.clientPhone).replace(/[^\d+]/g, "") + "?&body=" + encodeURIComponent(invText(v))} onClick={() => logInvSent(v, "text")} style={{ textDecoration: "none" }}><Btn small kind="gold">{t("Text link")}</Btn></a>}
+            {quote.clientEmail && <a href={"mailto:" + quote.clientEmail + "?subject=" + encodeURIComponent("Invoice " + v.no + " from " + COMPANY.name) + "&body=" + encodeURIComponent(invText(v))} onClick={() => logInvSent(v, "email")} style={{ textDecoration: "none" }}><Btn small kind="gold">{t("Email")}</Btn></a>}
+            {canShare && <Btn small kind="gold" disabled={!!busy} onClick={share}>{busy === "share" ? t("Making PDF…") : t("Send PDF")}</Btn>}
+            <Btn small kind="primary" disabled={!!busy} onClick={download}>{busy === "pdf" ? t("Making PDF…") : t("Download PDF")}</Btn>
+            <button onClick={() => window.print()} style={{ background: "transparent", color: "#fff", border: "1.5px solid rgba(255,255,255,0.5)", padding: "6px 14px", borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: "pointer" }}>{t("Print")}</button>
           </div>
           <div id="invoice-doc" style={{ background: "#fff", padding: "42px 46px", color: BRAND.ink }}>
             <div className="flex justify-between items-start gap-4" style={{ borderBottom: `3px solid ${BRAND.gold}`, paddingBottom: 14 }}>
@@ -4709,40 +4880,40 @@ function ReceiptModal({ quote: liveQuote, settings, me, onSave: saveQuote, onClo
                 </div>
               </div>
               <div style={{ textAlign: "right" }}>
-                <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 30, fontWeight: 700, color: BRAND.navy, letterSpacing: "0.06em" }}>INVOICE</div>
+                <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 30, fontWeight: 700, color: BRAND.navy, letterSpacing: "0.06em" }}>{t("INVOICE")}</div>
                 <div style={{ fontSize: 13 }}><b>{v.no}</b></div>
-                <div style={{ fontSize: 13, color: BRAND.sub }}>Issued {fmtDay2(v.issued)}</div>
+                <div style={{ fontSize: 13, color: BRAND.sub }}>{t("Issued")} {fmtDay2(v.issued)}</div>
               </div>
             </div>
             <div className="grid gap-4" style={{ gridTemplateColumns: "1fr 1fr", marginTop: 18 }}>
-              <div><div style={lbl}>BILL TO</div><div style={{ fontWeight: 700, marginTop: 3 }}>{quote.clientName || "—"}</div>{quote.clientAddress && <div style={{ fontSize: 13, color: BRAND.sub }}>{quote.clientAddress}</div>}{quote.clientPhone && <div style={{ fontSize: 13, color: BRAND.sub }}>{quote.clientPhone}</div>}{quote.clientEmail && <div style={{ fontSize: 13, color: BRAND.sub }}>{quote.clientEmail}</div>}</div>
-              <div><div style={lbl}>FOR</div><div style={{ fontWeight: 700, marginTop: 3 }}>{quote.jobTitle || "Project"}</div><div style={{ fontSize: 13, color: BRAND.sub }}>Quote {quote.quoteNo}</div><div style={{ fontSize: 13, marginTop: 6 }}><b>Due {fmtDay2(v.due)}</b></div></div>
+              <div><div style={lbl}>{t("BILL TO")}</div><div style={{ fontWeight: 700, marginTop: 3 }}>{quote.clientName || "—"}</div>{quote.clientAddress && <div style={{ fontSize: 13, color: BRAND.sub }}>{quote.clientAddress}</div>}{quote.clientPhone && <div style={{ fontSize: 13, color: BRAND.sub }}>{quote.clientPhone}</div>}{quote.clientEmail && <div style={{ fontSize: 13, color: BRAND.sub }}>{quote.clientEmail}</div>}</div>
+              <div><div style={lbl}>{t("FOR")}</div><div style={{ fontWeight: 700, marginTop: 3 }}>{quote.jobTitle || t("Project")}</div><div style={{ fontSize: 13, color: BRAND.sub }}>{t("Quote")} {quote.quoteNo}</div><div style={{ fontSize: 13, marginTop: 6 }}><b>{t("Due")} {fmtDay2(v.due)}</b></div></div>
             </div>
             <table style={{ width: "100%", borderCollapse: "collapse", marginTop: 22, fontSize: 14 }}>
               <tbody>
-                <tr style={{ background: BRAND.navy, color: "#fff" }}><td style={{ padding: "9px 12px", fontWeight: 700 }}>Description</td><td style={{ padding: "9px 12px", textAlign: "right", fontWeight: 700 }}>Amount</td></tr>
-                <tr style={{ borderBottom: `1px solid ${BRAND.line}` }}><td style={{ padding: "10px 12px" }}>{v.note || (invs.length > 1 ? "Payment request" : "Payment for " + (quote.jobTitle || "the project"))}</td><td style={{ padding: "10px 12px", textAlign: "right", fontWeight: 700 }}>{money(v.amount)}</td></tr>
+                <tr style={{ background: BRAND.navy, color: "#fff" }}><td style={{ padding: "9px 12px", fontWeight: 700 }}>{t("Description")}</td><td style={{ padding: "9px 12px", textAlign: "right", fontWeight: 700 }}>{t("Amount")}</td></tr>
+                <tr style={{ borderBottom: `1px solid ${BRAND.line}` }}><td style={{ padding: "10px 12px" }}>{v.note || (invs.length > 1 ? t("Payment request") : "Payment for " + (quote.jobTitle || "the project"))}</td><td style={{ padding: "10px 12px", textAlign: "right", fontWeight: 700 }}>{money(v.amount)}</td></tr>
               </tbody>
             </table>
             <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 12 }}>
               <div style={{ minWidth: 280, fontSize: 14 }}>
-                <div className="flex justify-between" style={{ padding: "4px 0" }}><span>Job total</span><span>{money(contract)}</span></div>
-                <div className="flex justify-between" style={{ padding: "4px 0" }}><span>Paid to date</span><span>{money(paid)}</span></div>
-                <div className="flex justify-between" style={{ padding: "8px 0", borderTop: `2px solid ${BRAND.navy}`, fontWeight: 700, fontSize: 16 }}><span>{st === "paid" ? "Amount paid" : "Amount due"}</span><span>{money(v.amount)}</span></div>
+                <div className="flex justify-between" style={{ padding: "4px 0" }}><span>{t("Job total")}</span><span>{money(contract)}</span></div>
+                <div className="flex justify-between" style={{ padding: "4px 0" }}><span>{t("Paid to date")}</span><span>{money(paid)}</span></div>
+                <div className="flex justify-between" style={{ padding: "8px 0", borderTop: `2px solid ${BRAND.navy}`, fontWeight: 700, fontSize: 16 }}><span>{st === "paid" ? t("Amount paid") : t("Amount due")}</span><span>{money(v.amount)}</span></div>
               </div>
             </div>
             <div style={{ marginTop: 22, background: BRAND.paper, borderRadius: 8, padding: "12px 14px", fontSize: 14 }}>
-              {st === "paid" ? <b style={{ color: BRAND.green }}>PAID — thank you!</b> : <><b>How to pay:</b> {v.how || "Contact us to arrange payment."}{v.payLink ? <div style={{ marginTop: 6 }}><b>Pay online:</b> <span style={{ wordBreak: "break-all" }}>{v.payLink}</span></div> : null}</>}
+              {st === "paid" ? <b style={{ color: BRAND.green }}>{t("PAID — thank you!")}</b> : <><b>{t("How to pay:")}</b> {v.how || t("Contact us to arrange payment.")}{v.payLink ? <div style={{ marginTop: 6 }}><b>{t("Pay online:")}</b> <span style={{ wordBreak: "break-all" }}>{v.payLink}</span></div> : null}</>}
             </div>
-            <div style={{ marginTop: 22, fontSize: 13, color: BRAND.sub }}>Thank you for your business. — {v.by || COMPANY.signer || COMPANY.name}, {COMPANY.name}</div>
+            <div style={{ marginTop: 22, fontSize: 13, color: BRAND.sub }}>{t("Thank you for your business. —")} {v.by || COMPANY.signer || COMPANY.name}, {COMPANY.name}</div>
           </div>
         </>; })()}
 
         {mode === "pay" && shown && <>
           <div className="flex justify-end gap-2 mb-2 flex-wrap">
-            {canShare && <Btn small kind="gold" disabled={!!busy} onClick={share}>{busy === "share" ? "Making PDF…" : "Send to client"}</Btn>}
-            <Btn small kind={canShare ? "primary" : "gold"} disabled={!!busy} onClick={download}>{busy === "pdf" ? "Making PDF…" : "Download PDF"}</Btn>
-            <button onClick={() => window.print()} style={{ background: "transparent", color: "#fff", border: "1.5px solid rgba(255,255,255,0.5)", padding: "6px 14px", borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: "pointer" }}>Print</button>
+            {canShare && <Btn small kind="gold" disabled={!!busy} onClick={share}>{busy === "share" ? t("Making PDF…") : t("Send to client")}</Btn>}
+            <Btn small kind={canShare ? "primary" : "gold"} disabled={!!busy} onClick={download}>{busy === "pdf" ? t("Making PDF…") : t("Download PDF")}</Btn>
+            <button onClick={() => window.print()} style={{ background: "transparent", color: "#fff", border: "1.5px solid rgba(255,255,255,0.5)", padding: "6px 14px", borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: "pointer" }}>{t("Print")}</button>
           </div>
           <div id="receipt-doc" style={{ background: "#fff", padding: "42px 46px", color: BRAND.ink }}>
             <div className="flex justify-between items-start gap-4" style={{ borderBottom: `3px solid ${BRAND.gold}`, paddingBottom: 14 }}>
@@ -4755,32 +4926,32 @@ function ReceiptModal({ quote: liveQuote, settings, me, onSave: saveQuote, onClo
                 </div>
               </div>
               <div style={{ textAlign: "right" }}>
-                <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 30, fontWeight: 700, color: BRAND.navy, letterSpacing: "0.06em" }}>RECEIPT</div>
+                <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 30, fontWeight: 700, color: BRAND.navy, letterSpacing: "0.06em" }}>{t("RECEIPT")}</div>
                 <div style={{ fontSize: 13 }}><b>{shown.receiptNo}</b></div>
                 <div style={{ fontSize: 13, color: BRAND.sub }}>{fmtDay2(shown.date)}</div>
               </div>
             </div>
             <div className="grid gap-4" style={{ gridTemplateColumns: "1fr 1fr", marginTop: 18 }}>
-              <div><div style={lbl}>RECEIVED FROM</div><div style={{ fontWeight: 700, marginTop: 3 }}>{quote.clientName || "—"}</div>{quote.clientAddress && <div style={{ fontSize: 13, color: BRAND.sub }}>{quote.clientAddress}</div>}{quote.clientPhone && <div style={{ fontSize: 13, color: BRAND.sub }}>{quote.clientPhone}</div>}{quote.clientEmail && <div style={{ fontSize: 13, color: BRAND.sub }}>{quote.clientEmail}</div>}</div>
-              <div><div style={lbl}>FOR</div><div style={{ fontWeight: 700, marginTop: 3 }}>{quote.jobTitle || "Project"}</div><div style={{ fontSize: 13, color: BRAND.sub }}>Quote {quote.quoteNo}</div></div>
+              <div><div style={lbl}>{t("RECEIVED FROM")}</div><div style={{ fontWeight: 700, marginTop: 3 }}>{quote.clientName || "—"}</div>{quote.clientAddress && <div style={{ fontSize: 13, color: BRAND.sub }}>{quote.clientAddress}</div>}{quote.clientPhone && <div style={{ fontSize: 13, color: BRAND.sub }}>{quote.clientPhone}</div>}{quote.clientEmail && <div style={{ fontSize: 13, color: BRAND.sub }}>{quote.clientEmail}</div>}</div>
+              <div><div style={lbl}>{t("FOR")}</div><div style={{ fontWeight: 700, marginTop: 3 }}>{quote.jobTitle || t("Project")}</div><div style={{ fontSize: 13, color: BRAND.sub }}>{t("Quote")} {quote.quoteNo}</div></div>
             </div>
             <table style={{ width: "100%", borderCollapse: "collapse", marginTop: 22, fontSize: 14 }}>
               <tbody>
-                <tr style={{ background: BRAND.navy, color: "#fff" }}><td style={{ padding: "9px 12px", fontWeight: 700 }}>Payment</td><td style={{ padding: "9px 12px", textAlign: "right", fontWeight: 700 }}>Amount</td></tr>
+                <tr style={{ background: BRAND.navy, color: "#fff" }}><td style={{ padding: "9px 12px", fontWeight: 700 }}>{t("Payment")}</td><td style={{ padding: "9px 12px", textAlign: "right", fontWeight: 700 }}>{t("Amount")}</td></tr>
                 <tr style={{ borderBottom: `1px solid ${BRAND.line}` }}><td style={{ padding: "10px 12px" }}>{shown.method}{shown.ref ? " · ref " + shown.ref : ""}{shown.note ? <div style={{ fontSize: 12.5, color: BRAND.sub }}>{shown.note}</div> : null}</td><td style={{ padding: "10px 12px", textAlign: "right", fontWeight: 700 }}>{money(Number(shown.amount))}</td></tr>
               </tbody>
             </table>
             <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 12 }}>
               <div style={{ minWidth: 280, fontSize: 14 }}>
-                <div className="flex justify-between" style={{ padding: "4px 0" }}><span>Job total</span><span>{money(contract)}</span></div>
-                <div className="flex justify-between" style={{ padding: "4px 0" }}><span>Paid to date</span><span>{money(paidThrough)}</span></div>
-                <div className="flex justify-between" style={{ padding: "8px 0", borderTop: `2px solid ${BRAND.navy}`, fontWeight: 700, fontSize: 16 }}><span>Balance due</span><span>{money(Math.max(0, contract - paidThrough))}</span></div>
+                <div className="flex justify-between" style={{ padding: "4px 0" }}><span>{t("Job total")}</span><span>{money(contract)}</span></div>
+                <div className="flex justify-between" style={{ padding: "4px 0" }}><span>{t("Paid to date")}</span><span>{money(paidThrough)}</span></div>
+                <div className="flex justify-between" style={{ padding: "8px 0", borderTop: `2px solid ${BRAND.navy}`, fontWeight: 700, fontSize: 16 }}><span>{t("Balance due")}</span><span>{money(Math.max(0, contract - paidThrough))}</span></div>
               </div>
             </div>
             <div style={{ marginTop: 26, background: BRAND.paper, borderRadius: 8, padding: "12px 14px", fontSize: 14 }}>
-              <b style={{ color: BRAND.green }}>PAID — thank you!</b> {money(Number(shown.amount))} received on {fmtDay2(shown.date)}.
+              <b style={{ color: BRAND.green }}>{t("PAID — thank you!")}</b> {money(Number(shown.amount))} {t("received on")} {fmtDay2(shown.date)}.
             </div>
-            <div style={{ marginTop: 26, fontSize: 13, color: BRAND.sub }}>Received by {shown.by || COMPANY.signer || COMPANY.name} for {COMPANY.name}.</div>
+            <div style={{ marginTop: 26, fontSize: 13, color: BRAND.sub }}>{t("Received by")} {shown.by || COMPANY.signer || COMPANY.name} {t("for")} {COMPANY.name}.</div>
           </div>
         </>}
       </div>
@@ -4809,42 +4980,126 @@ function ReceiptsView({ quotes, settings, onReceipt }) {
   return (
     <div className="grid gap-4">
       <div className="flex items-center justify-between flex-wrap gap-2">
-        <h2 style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 26, fontWeight: 700, color: BRAND.navy, letterSpacing: "0.03em" }}>RECEIPTS & PAYMENTS</h2>
+        <h2 style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 26, fontWeight: 700, color: BRAND.navy, letterSpacing: "0.03em" }}>{t("RECEIPTS & PAYMENTS")}</h2>
         <div className="flex gap-2 items-center">
           <select style={Object.assign({}, inputStyle, { width: "auto" })} value={year} onChange={(e) => setYear(e.target.value)}>{years.map((y) => <option key={y}>{y}</option>)}</select>
-          <Btn kind="gold" disabled={!rows.length} onClick={exportCsv}>Export CSV for taxes</Btn>
+          <Btn kind="gold" disabled={!rows.length} onClick={exportCsv}>{t("Export CSV for taxes")}</Btn>
         </div>
       </div>
       <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))" }}>
-        <Card style={{ padding: 14 }}><div style={{ fontSize: 11.5, fontWeight: 700, color: BRAND.sub, letterSpacing: "0.06em" }}>RECEIVED IN {year}</div><div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 30, fontWeight: 700, color: BRAND.green }}>{money(total)}</div></Card>
-        <Card style={{ padding: 14 }}><div style={{ fontSize: 11.5, fontWeight: 700, color: BRAND.sub, letterSpacing: "0.06em" }}>RECEIPTS</div><div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 30, fontWeight: 700, color: BRAND.navy }}>{rows.length}</div></Card>
-        <Card style={{ padding: 14 }}><div style={{ fontSize: 11.5, fontWeight: 700, color: BRAND.sub, letterSpacing: "0.06em" }}>STILL OWED ON WON JOBS</div><div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 30, fontWeight: 700, color: owed.length ? BRAND.amber : BRAND.navy }}>{money(owed.reduce((n, x) => n + x.bal, 0))}</div></Card>
+        <Card style={{ padding: 14 }}><div style={{ fontSize: 11.5, fontWeight: 700, color: BRAND.sub, letterSpacing: "0.06em" }}>{t("RECEIVED IN")} {year}</div><div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 30, fontWeight: 700, color: BRAND.green }}>{money(total)}</div></Card>
+        <Card style={{ padding: 14 }}><div style={{ fontSize: 11.5, fontWeight: 700, color: BRAND.sub, letterSpacing: "0.06em" }}>{t("RECEIPTS")}</div><div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 30, fontWeight: 700, color: BRAND.navy }}>{rows.length}</div></Card>
+        <Card style={{ padding: 14 }}><div style={{ fontSize: 11.5, fontWeight: 700, color: BRAND.sub, letterSpacing: "0.06em" }}>{t("STILL OWED ON WON JOBS")}</div><div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 30, fontWeight: 700, color: owed.length ? BRAND.amber : BRAND.navy }}>{money(owed.reduce((n, x) => n + x.bal, 0))}</div></Card>
       </div>
       {owed.length > 0 && <Card>
-        <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 19, fontWeight: 700, color: BRAND.navy, marginBottom: 6 }}>WAITING FOR PAYMENT</div>
+        <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 19, fontWeight: 700, color: BRAND.navy, marginBottom: 6 }}>{t("WAITING FOR PAYMENT")}</div>
         {owed.map(({ q, bal }) => (
           <div key={q.id} className="flex justify-between items-center flex-wrap gap-2" style={{ borderTop: `1px solid ${BRAND.line}`, padding: "8px 0", fontSize: 14 }}>
-            <span><b>{q.quoteNo}</b> · {q.clientName} · balance <b style={{ color: BRAND.amber }}>{money(bal)}</b> of {money(wonValue(q, settings))}</span>
-            <Btn small kind="gold" onClick={() => onReceipt(q)}>Record payment</Btn>
+            <span><b>{q.quoteNo}</b> · {q.clientName} {t("· balance")} <b style={{ color: BRAND.amber }}>{money(bal)}</b> of {money(wonValue(q, settings))}</span>
+            <Btn small kind="gold" onClick={() => onReceipt(q)}>{t("Record payment")}</Btn>
           </div>
         ))}
       </Card>}
       <Card>
-        <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 19, fontWeight: 700, color: BRAND.navy, marginBottom: 6 }}>RECEIPTS IN {year}</div>
-        {rows.length === 0 ? <p style={{ fontSize: 13.5, color: BRAND.sub }}>No payments recorded in {year}. When a job is marked Won, record the client's payment and a receipt is created.</p> : rows.map(({ q, p }) => (
+        <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 19, fontWeight: 700, color: BRAND.navy, marginBottom: 6 }}>{t("RECEIPTS IN")} {year}</div>
+        {rows.length === 0 ? <p style={{ fontSize: 13.5, color: BRAND.sub }}>{t("No payments recorded in")} {year}{t(". When a job is marked Won, record the client's payment and a receipt is created.")}</p> : rows.map(({ q, p }) => (
           <div key={p.id} className="flex justify-between items-center flex-wrap gap-2" style={{ borderTop: `1px solid ${BRAND.line}`, padding: "8px 0", fontSize: 14 }}>
             <span><b>{fmtDay2(p.date)}</b> · {p.receiptNo} · {q.clientName} · {p.method} · <b>{money(Number(p.amount))}</b></span>
-            <Btn small kind="ghost" onClick={() => onReceipt(q)}>Open</Btn>
+            <Btn small kind="ghost" onClick={() => onReceipt(q)}>{t("Open")}</Btn>
           </div>
         ))}
-        {Object.keys(byMonth).length > 1 && <div style={{ fontSize: 12.5, color: BRAND.sub, marginTop: 10 }}>By month: {Object.keys(byMonth).sort().map((m) => new Date(m + "-15").toLocaleDateString("en-US", { month: "short" }) + " " + money(byMonth[m])).join(" · ")}</div>}
+        {Object.keys(byMonth).length > 1 && <div style={{ fontSize: 12.5, color: BRAND.sub, marginTop: 10 }}>{t("By month:")} {Object.keys(byMonth).sort().map((m) => new Date(m + "-15").toLocaleDateString("en-US", { month: "short" }) + " " + money(byMonth[m])).join(" · ")}</div>}
       </Card>
-      <p style={{ fontSize: 12, color: BRAND.sub }}>The CSV opens in Excel or Google Sheets. Give it to your accountant along with your expenses; this is a record of payments received, not tax advice.</p>
+      <p style={{ fontSize: 12, color: BRAND.sub }}>{t("The CSV opens in Excel or Google Sheets. Give it to your accountant along with your expenses; this is a record of payments received, not tax advice.")}</p>
     </div>
   );
 }
 
-function PreviewModal({ quote, settings, users, me, onClose }) {
+function signatureFingerprint(quote, settings) {
+  return JSON.stringify({
+    quoteNo: quote.quoteNo, client: [quote.clientName, quote.clientAddress, quote.clientEmail],
+    title: quote.jobTitle, category: quote.category, description: quote.description, notes: quote.notes,
+    scope: (quote.scopeItems || []).filter((item) => item.on).map((item) => item.text),
+    exclusions: (quote.exclusions || []).filter((item) => item.on).map((item) => item.text),
+    crew: [quote.crew, quote.days, quote.hoursPerDay, quote.laborRate],
+    pricing: [quote.pricingMode, quote.items, computeQuote(quote, settings).total],
+  });
+}
+
+function QuoteSignature({ quote, settings, role, onSign }) {
+  const tl = docT(quote && quote.lang);
+  const canvas = useRef(null);
+  const stroke = useRef(null);
+  const drawn = useRef(false);
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [consent, setConsent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const stored = quote.signatures && quote.signatures[role];
+  const signature = stored && stored.fingerprint === signatureFingerprint(quote, settings) ? stored : null;
+  const point = (event) => {
+    const rect = canvas.current.getBoundingClientRect();
+    return [(event.clientX - rect.left) * 700 / rect.width, (event.clientY - rect.top) * 220 / rect.height];
+  };
+  const start = (event) => {
+    if (event.button !== 0 || stroke.current) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    stroke.current = { id: event.pointerId, point: point(event) };
+  };
+  const move = (event) => {
+    if (!stroke.current || stroke.current.id !== event.pointerId) return;
+    const next = point(event);
+    const previous = stroke.current.point;
+    if (Math.hypot(next[0] - previous[0], next[1] - previous[1]) < 1) return;
+    const context = canvas.current.getContext("2d");
+    context.strokeStyle = BRAND.navy;
+    context.lineWidth = 3;
+    context.lineCap = "round";
+    context.beginPath(); context.moveTo(...previous); context.lineTo(...next); context.stroke();
+    stroke.current.point = next; drawn.current = true;
+  };
+  const clear = () => {
+    canvas.current.getContext("2d").clearRect(0, 0, 700, 220);
+    stroke.current = null; drawn.current = false; setError("");
+  };
+  const save = async () => {
+    if (!name.trim() || !drawn.current || !consent) return setError(tl("Enter the signer’s name, draw a signature, and confirm acceptance."));
+    setBusy(true); setError("");
+    try {
+      await onSign(quote, role, {
+        name: name.trim(), image: canvas.current.toDataURL("image/png"), at: new Date().toISOString(),
+        fingerprint: signatureFingerprint(quote, settings), recordedBy: role === "client" ? "Client on contractor device" : "Contractor on device",
+      });
+      setOpen(false);
+    } catch (failure) { setError(failure.message || tl("The signature could not be saved.")); }
+    setBusy(false);
+  };
+  return <div>
+    {signature ? <div><img src={signature.image} alt={role + " signature"} style={{ width: "100%", height: 75, objectFit: "contain" }} />
+      <div style={{ fontSize: 12 }}>{signature.name} · {fmtDate(signature.at)}</div></div>
+      : onSign ? <div className="siq-capture-control" data-html2canvas-ignore="true"><Btn small kind="ghost" onClick={() => { drawn.current = false; setOpen(true); }}>{docT(quote && quote.lang)("Capture signature")}: {role}</Btn></div>
+      : <div style={{ height: 34, borderBottom: "1px solid #142641" }} />}
+    {open && <div role="dialog" aria-modal="true" aria-label={role + " signature"} style={{ position: "fixed", inset: 0, background: "rgba(11,31,58,.7)", zIndex: 90, padding: 16, display: "flex", alignItems: "center", justifyContent: "center" }}>
+      <div style={{ background: "#fff", padding: 20, borderRadius: 12, width: "100%", maxWidth: 480, maxHeight: "95dvh", overflow: "auto" }}>
+        <h3 style={{ color: BRAND.navy, fontSize: 20, marginBottom: 10 }}>{role === "client" ? tl("CLIENT ACCEPTANCE") : tl("CONTRACTOR SIGNATURE")}</h3>
+        <p style={{ marginBottom: 12 }}>{quote.quoteNo} · {money(computeQuote(quote, settings).total)}</p>
+        <Field label={tl("Signer name")}><input style={inputStyle} maxLength={100} value={name} onChange={(event) => setName(event.target.value)} /></Field>
+        <canvas ref={canvas} width={700} height={220} aria-label={tl("Draw signature")} onPointerDown={start} onPointerMove={move}
+          onPointerUp={() => { stroke.current = null; }} onPointerCancel={() => { stroke.current = null; }}
+          style={{ width: "100%", background: "#F7F5F0", border: "1px dashed #8FA0B8", borderRadius: 8, touchAction: "none" }} />
+        <label className="flex items-start gap-2 mt-3" style={{ fontSize: 14 }}><input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} style={{ minHeight: 20, width: 20 }} />{tl("I have reviewed this quote, including its scope, total and terms, and agree to record my signature.")}</label>
+        {error && <p role="alert" style={{ color: BRAND.red, marginTop: 10 }}>{error}</p>}
+        <div className="flex flex-wrap gap-2 mt-4"><Btn small kind="ghost" disabled={busy} onClick={clear}>{tl("Clear")}</Btn>
+          <Btn small kind="ghost" disabled={busy} onClick={() => setOpen(false)}>{tl("Cancel")}</Btn>
+          <Btn small kind="gold" disabled={busy} onClick={save}>{busy ? tl("Saving…") : tl("Save signature")}</Btn></div>
+      </div>
+    </div>}
+  </div>;
+}
+
+function PreviewModal({ quote, settings, users, me, onSign, onClose }) {
+  const tl = docT(quote && quote.lang);
   const c = computeQuote(quote, settings);
   const author = users[quote.createdBy];
   /* Who prepared it: the name saved on the quote, or the author's profile.
@@ -4888,7 +5143,7 @@ function PreviewModal({ quote, settings, users, me, onClose }) {
         html2canvas: { scale, useCORS: true, backgroundColor: "#ffffff", scrollX: 0, scrollY: 0 },
         jsPDF: { unit: "mm", format: "letter", orientation: "portrait" },
         pagebreak: { mode: ["css", "legacy"], avoid: ["tr", "li", ".keep-together"] },
-      }).from(el).outputPdf("blob");
+      }).from(await nativePdfDocument(el)).outputPdf("blob");
       if (!blob || blob.size < 3000) throw new Error("The PDF came out empty. Use Print → Save as PDF instead.");
       return blob;
     } finally { window.scrollTo(sx, sy); }
@@ -4930,19 +5185,17 @@ function PreviewModal({ quote, settings, users, me, onClose }) {
       <div style={{ maxWidth: 720, margin: "0 auto" }} onClick={(e) => e.stopPropagation()}>
         {pdfErr && <div style={{ background: "#F9E5E3", color: BRAND.red, borderRadius: 8, padding: "8px 12px", fontSize: 13, fontWeight: 600, marginBottom: 8 }}>{pdfErr}</div>}
         {!releasable && !voided && isOwnerViewer && (
-          <div style={{ background: "#FBF3DE", color: BRAND.amber, borderRadius: 8, padding: "8px 12px", fontSize: 12.5, fontWeight: 700, marginBottom: 8 }}>
-            Not approved yet — a PDF made now carries the DRAFT watermark. Close this, click "Approve & create PDF", and you get a clean copy to send.
-          </div>
+          <div style={{ background: "#FBF3DE", color: BRAND.amber, borderRadius: 8, padding: "8px 12px", fontSize: 12.5, fontWeight: 700, marginBottom: 8 }}>{tl("Not approved yet — a PDF made now carries the DRAFT watermark. Close this, click \"Approve & create PDF\", and you get a clean copy to send.")}</div>
         )}
         <div className="flex justify-end gap-2 mb-2 flex-wrap">
           {canPrint
             ? <React.Fragment>
-                {canShareFiles && <Btn small kind="gold" onClick={sharePdf} disabled={!!pdfBusy}>{pdfBusy === "share" ? "Making PDF…" : "Share PDF"}</Btn>}
-                <Btn small kind={canShareFiles ? "primary" : "gold"} onClick={downloadPdf} disabled={!!pdfBusy}>{pdfBusy === "download" ? "Making PDF…" : "Download PDF"}</Btn>
-                <button onClick={doPrint} style={{ background: "transparent", color: "#fff", border: "1.5px solid rgba(255,255,255,0.5)", padding: "6px 14px", borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: "pointer" }}>Print</button>
+                {canShareFiles && <Btn small kind="gold" onClick={sharePdf} disabled={!!pdfBusy}>{pdfBusy === "share" ? tl("Making PDF…") : tl("Share PDF")}</Btn>}
+                <Btn small kind={canShareFiles ? "primary" : "gold"} onClick={downloadPdf} disabled={!!pdfBusy}>{pdfBusy === "download" ? tl("Making PDF…") : tl("Download PDF")}</Btn>
+                <button onClick={doPrint} style={{ background: "transparent", color: "#fff", border: "1.5px solid rgba(255,255,255,0.5)", padding: "6px 14px", borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: "pointer" }}>{tl("Print")}</button>
               </React.Fragment>
-            : <span style={{ background: voided ? "#EDE7DC" : "#FBF3DE", color: voided ? "#7A6A55" : BRAND.amber, padding: "7px 14px", borderRadius: 8, fontSize: 13, fontWeight: 700 }}>{voided ? "This quote is void and cannot be printed" : "Printing unlocks after owner approval"}</span>}
-          <button onClick={onClose} style={{ background: "transparent", color: "#fff", border: "1.5px solid rgba(255,255,255,0.5)", padding: "6px 14px", borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: "pointer" }}>Close</button>
+            : <span style={{ background: voided ? "#EDE7DC" : "#FBF3DE", color: voided ? "#7A6A55" : BRAND.amber, padding: "7px 14px", borderRadius: 8, fontSize: 13, fontWeight: 700 }}>{voided ? tl("This quote is void and cannot be printed") : tl("Printing unlocks after owner approval")}</span>}
+          <button onClick={onClose} style={{ background: "transparent", color: "#fff", border: "1.5px solid rgba(255,255,255,0.5)", padding: "6px 14px", borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: "pointer" }}>{tl("Close")}</button>
         </div>
         <div id="print-doc" style={{ background: "#fff", padding: "42px 46px", color: BRAND.ink, position: "relative" }}>
           {!releasable && (
@@ -4950,7 +5203,7 @@ function PreviewModal({ quote, settings, users, me, onClose }) {
               {/* Centre stamp */}
               <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>
                 <div style={{ transform: "rotate(-24deg)", fontFamily: "'Barlow Condensed', sans-serif", fontSize: 52, fontWeight: 700, color: "rgba(179,55,46,0.16)", border: "5px solid rgba(179,55,46,0.16)", padding: "8px 28px", borderRadius: 10, letterSpacing: "0.08em", whiteSpace: "nowrap", textAlign: "center" }}>
-                  {voided ? "VOID · NOT VALID" : "DRAFT · NOT APPROVED"}
+                  {voided ? tl("VOID · NOT VALID") : tl("DRAFT · NOT APPROVED")}
                   <div style={{ fontSize: 15, letterSpacing: "0.04em", marginTop: 4, fontFamily: "'Barlow', sans-serif" }}>{viewerTag}</div>
                 </div>
               </div>
@@ -4977,30 +5230,30 @@ function PreviewModal({ quote, settings, users, me, onClose }) {
               <div style={{ fontSize: 12, color: BRAND.sub }}>{[COMPANY.phone, COMPANY.email, COMPANY.site].filter(Boolean).join(" · ")}</div>
             </div>
             <div style={{ textAlign: "right" }}>
-              <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 24, fontWeight: 700, color: BRAND.gold, letterSpacing: "0.1em" }}>QUOTE</div>
+              <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 24, fontWeight: 700, color: BRAND.gold, letterSpacing: "0.1em" }}>{tl("QUOTE")}</div>
               <div style={{ fontSize: 13, fontWeight: 700 }}>{quote.quoteNo}</div>
-              <div style={{ fontSize: 12, color: BRAND.sub }}>Date: {fmtDate(quote.createdAt)}</div>
-              <div style={{ fontSize: 12, color: BRAND.sub }}>Valid until: {fmtDate(validUntil)}</div>
+              <div style={{ fontSize: 12, color: BRAND.sub }}>{tl("Date:")} {fmtDate(quote.createdAt)}</div>
+              <div style={{ fontSize: 12, color: BRAND.sub }}>{tl("Valid until:")} {fmtDate(validUntil)}</div>
             </div>
           </div>
 
           {/* Client + job */}
           <div style={{ display: "flex", gap: 40, margin: "20px 0", flexWrap: "wrap" }}>
             <div style={{ flex: "1 1 220px" }}>
-              <div style={goldLabel}>PREPARED FOR</div>
+              <div style={goldLabel}>{tl("PREPARED FOR")}</div>
               <div style={{ fontWeight: 700, fontSize: 15 }}>{quote.clientName}</div>
               {quote.clientAddress ? <div style={{ fontSize: 13 }}>{quote.clientAddress}</div> : null}
               {quote.clientPhone ? <div style={{ fontSize: 13 }}>{quote.clientPhone}</div> : null}
               {quote.clientEmail ? <div style={{ fontSize: 13 }}>{quote.clientEmail}</div> : null}
             </div>
             <div style={{ flex: "1 1 220px" }}>
-              <div style={goldLabel}>PROJECT</div>
-              <div style={{ fontWeight: 700, fontSize: 15 }}>{quote.jobTitle || quote.category}</div>
-              <div style={{ fontSize: 13, color: BRAND.sub }}>{quote.category} · Crew of {quote.crew} · Est. {quote.days} working day{quote.days > 1 ? "s" : ""}</div>
-              <div style={{ fontSize: 13, color: BRAND.sub }}>{isLaborOnly(quote) ? "Labor only — materials supplied by client" : "Labor & materials"}</div>
+              <div style={goldLabel}>{tl("PROJECT")}</div>
+              <div style={{ fontWeight: 700, fontSize: 15 }}>{quote.jobTitle || tl(quote.category)}</div>
+              <div style={{ fontSize: 13, color: BRAND.sub }}>{tl(quote.category)} {tl("· Crew of")} {quote.crew} {tl("· Est.")} {quote.days} {tl("working day")}{quote.days > 1 ? "s" : ""}</div>
+              <div style={{ fontSize: 13, color: BRAND.sub }}>{isLaborOnly(quote) ? tl("Labor only — materials supplied by client") : tl("Labor & materials")}</div>
             </div>
             <div style={{ flex: "1 1 180px" }}>
-              <div style={goldLabel}>{"YOUR " + (COMPANY.short || "PROJECT").toUpperCase() + " CONTACT"}</div>
+              <div style={goldLabel}>{quote.lang === "es" ? "SU CONTACTO EN " + (COMPANY.short || "SU PROYECTO").toUpperCase() : "YOUR " + (COMPANY.short || "PROJECT").toUpperCase() + " CONTACT"}</div>
               <div style={{ fontWeight: 700, fontSize: 15 }}>{preparer.name || COMPANY.name}</div>
               <div style={{ fontSize: 13 }}>{COMPANY.phone}</div>
               <div style={{ fontSize: 13 }}>{COMPANY.email}</div>
@@ -5009,7 +5262,7 @@ function PreviewModal({ quote, settings, users, me, onClose }) {
 
           {(quote.assessment || []).some((a) => a.on && a.title.trim()) ? (
             <div style={{ marginBottom: 18 }}>
-              <div style={Object.assign({}, goldLabel, { marginBottom: 6 })}>SITE ASSESSMENT</div>
+              <div style={Object.assign({}, goldLabel, { marginBottom: 6 })}>{tl("SITE ASSESSMENT")}</div>
               {(quote.assessment || []).filter((a) => a.on && a.title.trim()).map((a) => (
                 <div key={a.id} style={{ display: "flex", gap: 10, alignItems: "flex-start", marginBottom: 8, breakInside: "avoid" }}>
                   {findingPhoto(a, quote) ? <img src={pdfSrc(findingPhoto(a, quote))} alt="" style={{ width: 64, height: 64, objectFit: "cover", borderRadius: 4, flexShrink: 0 }} /> : null}
@@ -5025,12 +5278,12 @@ function PreviewModal({ quote, settings, users, me, onClose }) {
 
           {(quote.description || (quote.scopeItems || []).some((s) => s.on && s.text.trim())) ? (
             <div style={{ marginBottom: 18 }}>
-              <div style={Object.assign({}, goldLabel, { marginBottom: 4 })}>SCOPE OF WORK</div>
+              <div style={Object.assign({}, goldLabel, { marginBottom: 4 })}>{tl("SCOPE OF WORK")}</div>
               {quote.description ? <div style={{ fontSize: 13.5, lineHeight: 1.6, whiteSpace: "pre-wrap", marginBottom: 8 }}>{quote.description}</div> : null}
               {(quote.scopeItems || []).some((s) => s.on && s.text.trim()) ? (
                 <ol style={{ fontSize: 13, lineHeight: 1.65, paddingLeft: 20, margin: 0 }}>
                   {(quote.scopeItems || []).filter((s) => s.on && s.text.trim()).map((s) => (
-                    <li key={s.id} style={{ marginBottom: 2 }}>{s.text}</li>
+                    <li key={s.id} style={{ marginBottom: 2 }}>{tl(s.text)}</li>
                   ))}
                 </ol>
               ) : null}
@@ -5041,34 +5294,34 @@ function PreviewModal({ quote, settings, users, me, onClose }) {
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5 }}>
             <thead>
               <tr style={{ background: BRAND.navy, color: "#fff" }}>
-                <th style={{ textAlign: "left", padding: "8px 12px", fontFamily: "'Barlow Condensed', sans-serif", letterSpacing: "0.06em" }}>DESCRIPTION</th>
-                <th style={{ textAlign: "right", padding: "8px 12px", width: 70 }}>QTY</th>
-                <th style={{ textAlign: "right", padding: "8px 12px", width: 100 }}>UNIT</th>
-                <th style={{ textAlign: "right", padding: "8px 12px", width: 110 }}>AMOUNT</th>
+                <th style={{ textAlign: "left", padding: "8px 12px", fontFamily: "'Barlow Condensed', sans-serif", letterSpacing: "0.06em" }}>{tl("DESCRIPTION")}</th>
+                <th style={{ textAlign: "right", padding: "8px 12px", width: 70 }}>{tl("QTY")}</th>
+                <th style={{ textAlign: "right", padding: "8px 12px", width: 100 }}>{tl("UNIT")}</th>
+                <th style={{ textAlign: "right", padding: "8px 12px", width: 110 }}>{tl("AMOUNT")}</th>
               </tr>
             </thead>
             <tbody>
               <tr style={{ borderBottom: `1px solid ${BRAND.line}` }}>
-                <td style={{ padding: "9px 12px" }}>Professional labor — crew of {quote.crew}, {quote.days} day{quote.days > 1 ? "s" : ""} × {quote.hoursPerDay} hrs</td>
-                <td style={{ textAlign: "right", padding: "9px 12px" }}>{quote.crew * quote.days * quote.hoursPerDay} hrs</td>
+                <td style={{ padding: "9px 12px" }}>{tl("Professional labor — crew of")} {quote.crew}, {quote.days} {tl("day")}{quote.days > 1 ? "s" : ""} × {quote.hoursPerDay} {tl("hrs")}</td>
+                <td style={{ textAlign: "right", padding: "9px 12px" }}>{quote.crew * quote.days * quote.hoursPerDay} {tl("hrs")}</td>
                 <td style={{ textAlign: "right", padding: "9px 12px" }}>{money(quote.laborRate)}</td>
                 <td style={{ textAlign: "right", padding: "9px 12px", fontWeight: 600 }}>{money(c.labor)}</td>
               </tr>
               {isLaborOnly(quote) ? (
                 <tr style={{ borderBottom: `1px solid ${BRAND.line}` }}>
-                  <td style={{ padding: "9px 12px", color: BRAND.sub }} colSpan={3}>Materials — supplied by client{(quote.items || []).length ? " (shopping list below)" : ""}</td>
-                  <td style={{ textAlign: "right", padding: "9px 12px", color: BRAND.sub }}>Not included</td>
+                  <td style={{ padding: "9px 12px", color: BRAND.sub }} colSpan={3}>{tl("Materials — supplied by client")}{(quote.items || []).length ? tl(" (shopping list below)") : ""}</td>
+                  <td style={{ textAlign: "right", padding: "9px 12px", color: BRAND.sub }}>{tl("Not included")}</td>
                 </tr>
               ) : quote.items.map((it) => (
                 <tr key={it.id} style={{ borderBottom: `1px solid ${BRAND.line}` }}>
-                  <td style={{ padding: "9px 12px" }}>{it.desc || "Item"}</td>
+                  <td style={{ padding: "9px 12px" }}>{it.desc || tl("Item")}</td>
                   <td style={{ textAlign: "right", padding: "9px 12px", whiteSpace: "nowrap" }}>{it.qty}{it.unit ? " " + it.unit : ""}</td>
                   <td style={{ textAlign: "right", padding: "9px 12px" }}>{money(Number(it.price))}</td>
                   <td style={{ textAlign: "right", padding: "9px 12px", fontWeight: 600 }}>{money((Number(it.qty) || 0) * (Number(it.price) || 0))}</td>
                 </tr>
               ))}
               <tr style={{ borderBottom: `1px solid ${BRAND.line}` }}>
-                <td style={{ padding: "9px 12px" }}>Miscellaneous</td>
+                <td style={{ padding: "9px 12px" }}>{tl("Miscellaneous")}</td>
                 <td style={{ textAlign: "right", padding: "9px 12px" }}>—</td>
                 <td style={{ textAlign: "right", padding: "9px 12px" }}>—</td>
                 <td style={{ textAlign: "right", padding: "9px 12px", fontWeight: 600 }}>{money(c.rawPrice - c.labor - c.materials)}</td>
@@ -5080,16 +5333,16 @@ function PreviewModal({ quote, settings, users, me, onClose }) {
             <div style={{ width: 280 }}>
               {c.discount > 0 ? (
                 <React.Fragment>
-                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13.5, padding: "3px 0" }}><span>Subtotal</span><span>{money(c.rawPrice)}</span></div>
-                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13.5, padding: "3px 0", color: BRAND.green }}><span>Discount ({quote.discountPct}%)</span><span>−{money(c.discount)}</span></div>
+                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13.5, padding: "3px 0" }}><span>{tl("Subtotal")}</span><span>{money(c.rawPrice)}</span></div>
+                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13.5, padding: "3px 0", color: BRAND.green }}><span>{tl("Discount (")}{quote.discountPct}%)</span><span>−{money(c.discount)}</span></div>
                 </React.Fragment>
               ) : null}
               <div style={{ display: "flex", justifyContent: "space-between", background: BRAND.navy, color: "#fff", padding: "10px 14px", borderRadius: 6, marginTop: 6 }}>
-                <span style={{ fontFamily: "'Barlow Condensed', sans-serif", letterSpacing: "0.06em", fontSize: 16 }}>TOTAL INVESTMENT</span>
+                <span style={{ fontFamily: "'Barlow Condensed', sans-serif", letterSpacing: "0.06em", fontSize: 16 }}>{tl("TOTAL INVESTMENT")}</span>
                 <span style={{ fontWeight: 700, fontSize: 18 }}>{money(c.total)}</span>
               </div>
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, padding: "6px 2px", color: BRAND.sub }}>
-                <span>Deposit to schedule (50%)</span><span style={{ fontWeight: 700, color: BRAND.ink }}>{money(c.deposit)}</span>
+                <span>{tl("Deposit to schedule (50%)")}</span><span style={{ fontWeight: 700, color: BRAND.ink }}>{money(c.deposit)}</span>
               </div>
             </div>
           </div>
@@ -5101,25 +5354,25 @@ function PreviewModal({ quote, settings, users, me, onClose }) {
             const savePct = Math.round((1 - c.total / ((m.low + m.high) / 2)) * 100);
             return (
               <div style={{ marginTop: 16, border: `1.5px solid ${BRAND.gold}`, borderRadius: 8, padding: "12px 14px", breakInside: "avoid" }}>
-                <div style={Object.assign({}, goldLabel, { marginBottom: 6 })}>HOW THIS COMPARES</div>
+                <div style={Object.assign({}, goldLabel, { marginBottom: 6 })}>{tl("HOW THIS COMPARES")}</div>
                 <div style={{ display: "flex", gap: 18, flexWrap: "wrap", alignItems: "flex-end" }}>
                   <div>
-                    <div style={{ fontSize: 11.5, color: BRAND.sub }}>Typical local price for this scope</div>
+                    <div style={{ fontSize: 11.5, color: BRAND.sub }}>{tl("Typical local price for this scope")}</div>
                     <div style={{ fontSize: 17, fontWeight: 700, color: BRAND.sub }}>{money(m.low).replace(".00", "")} – {money(m.high).replace(".00", "")}</div>
                   </div>
                   <div>
                     <div style={{ fontSize: 11.5, color: BRAND.sub }}>{"Your " + (COMPANY.short || "") + " price"}</div>
                     <div style={{ fontSize: 17, fontWeight: 700, color: BRAND.navy }}>{money(c.total)}</div>
                   </div>
-                  {savePct >= 3 && <div style={{ background: BRAND.navy, color: "#fff", borderRadius: 6, padding: "6px 10px", fontSize: 13, fontWeight: 700 }}>About {savePct}% below the typical midpoint</div>}
+                  {savePct >= 3 && <div style={{ background: BRAND.navy, color: "#fff", borderRadius: 6, padding: "6px 10px", fontSize: 13, fontWeight: 700 }}>{tl("About")} {savePct}{tl("% below the typical midpoint")}</div>}
                 </div>
-                <div style={{ fontSize: 10.5, color: BRAND.sub, marginTop: 6 }}>Typical range is our estimate of what licensed local contractors charge for comparable work{isLaborOnly(quote) ? " (labor only)" : ""}; actual competitor quotes vary.</div>
+                <div style={{ fontSize: 10.5, color: BRAND.sub, marginTop: 6 }}>{tl("Typical range is our estimate of what licensed local contractors charge for comparable work")}{isLaborOnly(quote) ? tl(" (labor only)") : ""}{tl("; actual competitor quotes vary.")}</div>
               </div>
             );
           })()}
 
           <div style={{ marginTop: 16, breakInside: "avoid" }}>
-            <div style={Object.assign({}, goldLabel, { marginBottom: 6 })}>{"WHY HOMEOWNERS CHOOSE " + COMPANY.name.toUpperCase()}</div>
+            <div style={Object.assign({}, goldLabel, { marginBottom: 6 })}>{(quote.lang === "es" ? "POR QUÉ LOS CLIENTES ELIGEN A " : "WHY HOMEOWNERS CHOOSE ") + COMPANY.name.toUpperCase()}</div>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "6px 18px", fontSize: 12.5, lineHeight: 1.45 }}>
               {[
                 ["Licensed & insured", "Your home and our crew are covered on every job."],
@@ -5127,30 +5380,30 @@ function PreviewModal({ quote, settings, users, me, onClose }) {
                 ["90-day workmanship warranty", "If our work isn't right, we come back and make it right."],
                 ["Changes approved in writing", "Nothing extra is done or billed without your OK."],
                 ["Clean site, every day", "We protect your space and clean up before we leave."],
-                ["One point of contact", (preparer.name || "Your " + (COMPANY.short || "project") + " contact") + " stays with your project start to finish."],
-              ].map(([t, d]) => (
-                <div key={t}><span style={{ color: BRAND.gold, fontWeight: 700 }}>✓ </span><strong>{t}</strong> — <span style={{ color: BRAND.sub }}>{d}</span></div>
+                ["One point of contact", quote.lang === "es" ? (preparer.name || "Su contacto en " + (COMPANY.short || "el proyecto")) + " lo acompaña de principio a fin." : (preparer.name || "Your " + (COMPANY.short || "project") + " contact") + " stays with your project start to finish."],
+              ].map(([h, d]) => (
+                <div key={h}><span style={{ color: BRAND.gold, fontWeight: 700 }}>✓ </span><strong>{tl(h)}</strong> — <span style={{ color: BRAND.sub }}>{tl(d)}</span></div>
               ))}
             </div>
           </div>
 
           {isLaborOnly(quote) && (quote.items || []).some((it) => (it.desc || "").trim()) ? (
             <div style={{ marginTop: 14, breakInside: "avoid" }}>
-              <div style={Object.assign({}, goldLabel, { marginBottom: 4 })}>MATERIALS FOR THE CLIENT TO PURCHASE</div>
+              <div style={Object.assign({}, goldLabel, { marginBottom: 4 })}>{tl("MATERIALS FOR THE CLIENT TO PURCHASE")}</div>
               <ul style={{ fontSize: 12.5, lineHeight: 1.6, paddingLeft: 18, margin: 0 }}>
                 {(quote.items || []).filter((it) => (it.desc || "").trim()).map((it) => (
                   <li key={it.id} style={{ listStyle: "disc" }}>{it.desc}{it.qty ? " — " + it.qty + (it.unit ? " " + it.unit : "") : ""}</li>
                 ))}
               </ul>
-              <div style={{ fontSize: 11.5, color: BRAND.sub, marginTop: 4 }}>We're happy to pick these up for you — just ask and we'll quote labor + materials.</div>
+              <div style={{ fontSize: 11.5, color: BRAND.sub, marginTop: 4 }}>{tl("We're happy to pick these up for you — just ask and we'll quote labor + materials.")}</div>
             </div>
           ) : null}
 
-          {quote.notes ? <div style={{ fontSize: 13, marginTop: 10, background: BRAND.paper, padding: "10px 14px", borderRadius: 6, whiteSpace: "pre-wrap" }}><strong>Note:</strong> {quote.notes}</div> : null}
+          {quote.notes ? <div style={{ fontSize: 13, marginTop: 10, background: BRAND.paper, padding: "10px 14px", borderRadius: 6, whiteSpace: "pre-wrap" }}><strong>{tl("Note:")}</strong> {quote.notes}</div> : null}
 
           {(quote.attachments || []).some((a) => a.show) ? (
             <div style={{ marginTop: 18, breakInside: "avoid" }}>
-              <div style={Object.assign({}, goldLabel, { marginBottom: 6 })}>PHOTO REFERENCE</div>
+              <div style={Object.assign({}, goldLabel, { marginBottom: 6 })}>{tl("PHOTO REFERENCE")}</div>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(140px, 1fr))", gap: 8 }}>
                 {(quote.attachments || []).filter((a) => a.show && attSrc(a)).map((a, i) => (
                   <img key={i} src={a.thumb || pdfSrc(a.url)} alt={"Site photo " + (i + 1)} style={{ width: "100%", height: 110, objectFit: "cover", borderRadius: 4, border: `1px solid ${BRAND.line}` }} />
@@ -5161,22 +5414,22 @@ function PreviewModal({ quote, settings, users, me, onClose }) {
 
           {(quote.exclusions || []).some((s) => s.on) ? (
             <div style={{ marginTop: 18 }}>
-              <div style={Object.assign({}, goldLabel, { marginBottom: 6 })}>NOT INCLUDED IN THIS QUOTE</div>
+              <div style={Object.assign({}, goldLabel, { marginBottom: 6 })}>{tl("NOT INCLUDED IN THIS QUOTE")}</div>
               <ul style={{ fontSize: 12, lineHeight: 1.65, color: BRAND.sub, paddingLeft: 18, margin: 0 }}>
-                {(quote.exclusions || []).filter((s) => s.on).map((s) => <li key={s.id}>{s.text}</li>)}
+                {(quote.exclusions || []).filter((s) => s.on).map((s) => <li key={s.id}>{tl(s.text)}</li>)}
               </ul>
             </div>
           ) : null}
 
           {/* Terms */}
           <div style={{ marginTop: 22, borderTop: `1px solid ${BRAND.line}`, paddingTop: 14 }}>
-            <div style={Object.assign({}, goldLabel, { marginBottom: 6 })}>TERMS &amp; WHAT YOU CAN EXPECT</div>
+            <div style={Object.assign({}, goldLabel, { marginBottom: 6 })}>{tl("TERMS & WHAT YOU CAN EXPECT")}</div>
             <ul style={{ fontSize: 12, lineHeight: 1.7, color: BRAND.sub, paddingLeft: 18, margin: 0 }}>
-              <li>50% deposit due upon acceptance to reserve your project dates; balance due upon completion and walkthrough.</li>
-              <li>All workmanship is backed by our 90-day workmanship warranty.</li>
-              <li>Pricing is itemized and transparent — any change in scope will be quoted and approved in writing before extra work begins.</li>
-              <li>{COMPANY.name} is licensed and insured. Job site is left clean at the end of each working day.</li>
-              <li>This quote is valid for 30 days from the date above.</li>
+              <li>{tl("50% deposit due upon acceptance to reserve your project dates; balance due upon completion and walkthrough.")}</li>
+              <li>{tl("All workmanship is backed by our 90-day workmanship warranty.")}</li>
+              <li>{tl("Pricing is itemized and transparent — any change in scope will be quoted and approved in writing before extra work begins.")}</li>
+              <li>{COMPANY.name} {tl("is licensed and insured. Job site is left clean at the end of each working day.")}</li>
+              <li>{tl("This quote is valid for 30 days from the date above.")}</li>
             </ul>
           </div>
 
@@ -5184,14 +5437,15 @@ function PreviewModal({ quote, settings, users, me, onClose }) {
           <div style={{ display: "flex", gap: 40, marginTop: 34 }}>
             {["Client acceptance", COMPANY.name + (preparer.name ? " — " + preparer.name : "")].map((who) => (
               <div key={who} style={{ flex: 1 }}>
-                <div style={{ borderBottom: `1.5px solid ${BRAND.ink}`, height: 34 }} />
-                <div style={{ fontSize: 11, color: BRAND.sub, marginTop: 4 }}>{who} — signature &amp; date</div>
+                {IS_PLAY_APP && releasable
+                  ? <QuoteSignature quote={quote} settings={settings} role={who === "Client acceptance" ? "client" : "contractor"} onSign={isOwnerViewer ? onSign : null} />
+                  : <div style={{ borderBottom: `1.5px solid ${BRAND.ink}`, height: 34 }} />}
+                <div style={{ fontSize: 11, color: BRAND.sub, marginTop: 4 }}>{who === "Client acceptance" ? tl("Client acceptance") : who} {tl("— signature & date")}</div>
               </div>
             ))}
           </div>
 
-          <div style={{ textAlign: "center", marginTop: 28, fontSize: 11, color: BRAND.sub }}>
-            Thank you for the opportunity to earn your business. — {COMPANY.name}
+          <div style={{ textAlign: "center", marginTop: 28, fontSize: 11, color: BRAND.sub }}>{tl("Thank you for the opportunity to earn your business. —")} {COMPANY.name}
           </div>
         </div>
       </div>

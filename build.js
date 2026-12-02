@@ -21,7 +21,7 @@ const outPath = path.join(root, "app.html"); // the app lives at /app; / is the 
 
 // The scope templates are shared with the server (api/_lib.js), so they live
 // in their own plain-JS file and are placed ahead of the app code here.
-const shared = fs.readFileSync(path.join(root, "src", "scope-templates.js"), "utf8");
+const shared = fs.readFileSync(path.join(root, "src", "i18n-es.js"), "utf8") + "\n" + fs.readFileSync(path.join(root, "src", "scope-templates.js"), "utf8");
 const jsx = fs.readFileSync(jsxPath, "utf8");
 
 let result;

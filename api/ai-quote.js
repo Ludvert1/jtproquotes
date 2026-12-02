@@ -81,7 +81,7 @@ const handler = async (req, res) => {
   await saveJob({ status: "running", at: new Date().toISOString() });
 
   try {
-    const out = await draftQuote({ text, images, settings, property, company: companyFor(settings, !caller.companyId) });
+    const out = await draftQuote({ text, images, settings, property, lang: body.lang === "es" ? "es" : "en", company: companyFor(settings, !caller.companyId) });
     await saveJob({ status: "done", at: new Date().toISOString(), draft: out.draft, applied: false });
     // Let the phone know, in case the app isn't on screen any more.
     try {
