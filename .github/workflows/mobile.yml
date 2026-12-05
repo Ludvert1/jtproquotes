@@ -57,9 +57,11 @@ jobs:
         env:
           KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_B64 }}
           PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          # The key alias is not sensitive (it appears in the public upload certificate),
+          # so it is set here rather than in a secret that can drift out of sync.
+          ALIAS: siq
         run: |
-          test -n "$KEYSTORE" && test -n "$PASSWORD" && test -n "$ALIAS" || {
+          test -n "$KEYSTORE" && test -n "$PASSWORD" || {
             echo "Android upload signing secrets are required."
             exit 1
           }
@@ -79,7 +81,7 @@ jobs:
         env:
           ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/siq-upload.jks
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_ALIAS: siq
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           ANDROID_VERSION_CODE: ${{ inputs.version_code }}
         run: ./gradlew --no-daemon bundleRelease assembleRelease lintRelease
