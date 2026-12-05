@@ -91,7 +91,7 @@ test('the native plan screen renders current access and cancellation without che
     presets: [[require.resolve('../../node_modules/@babel/preset-react'), { runtime: 'classic' }]],
   }).code;
   const context = vm.createContext({
-    React, useState: React.useState, BRAND: { navy: '#0b1f3a' },
+    React, useState: React.useState, t: (x) => x, BRAND: { navy: '#0b1f3a' },
     Card: ({ children }) => React.createElement('div', null, children),
     Btn: ({ children }) => React.createElement('button', null, children),
     PLAN_LABEL: { solo: 'Solo' }, BILL_STATUS: { active: 'Active' },
@@ -145,7 +145,7 @@ test('dashboard renders device recovery and blocks recovery when the server revi
   const compiled = babel.transformSync(source.slice(start, end), { babelrc: false, configFile: false, presets: [[require.resolve('../../node_modules/@babel/preset-react'), { runtime: 'classic' }]] }).code;
   const quote = { id: 'sample', quoteNo: 'Q-SAMPLE', createdAt: '2026-11-19', createdBy: 'owner', clientName: 'Sample Client', status: 'draft' };
   const context = vm.createContext({
-    React, useState: React.useState, useMemo: React.useMemo, IS_PLAY_APP: true, inputStyle: {},
+    React, useState: React.useState, useMemo: React.useMemo, t: (x) => x, IS_PLAY_APP: true, inputStyle: {},
     BRAND: { navy: '#0b1f3a', sub: '#555', gold: '#c9a227', line: '#ddd' },
     Card: ({ children }) => React.createElement('div', null, children), Btn: ({ children }) => React.createElement('button', null, children),
     UpcomingJobs: () => null, FollowUps: () => null, nativeDrafts: () => [{ quote, baseRevision: 'old', at: '2026-11-19T00:00:00Z' }],

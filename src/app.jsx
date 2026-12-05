@@ -237,7 +237,7 @@ const fsBase = () => (TENANT ? db.collection("companies").doc(TENANT) : db);
 const col = (name) => fsBase().collection(name);
 const PRODUCT = (window.JTPQ_CONFIG && window.JTPQ_CONFIG.productName) || "S-I-Quotespro";
 const IS_PLAY_APP = window.SIQ_PLAY_APP === true;
-const ALLOW_COMPANY_SIGNUP = !IS_PLAY_APP && !!(window.JTPQ_CONFIG && window.JTPQ_CONFIG.allowCompanySignup);
+const ALLOW_COMPANY_SIGNUP = !!(window.JTPQ_CONFIG && window.JTPQ_CONFIG.allowCompanySignup);
 /* Referral: links like s-i-quotespro.com/?start&ref=maria. Kept for 30 days
    on this device so it survives a reload, and saved on the company at sign-up. */
 const REF_CODE = (() => {
