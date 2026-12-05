@@ -57,5 +57,5 @@ for (const name of ['privacy.html', 'delete-account.html']) {
   fs.copyFileSync(path.join(mobile, 'store', name), path.join(output, name));
 }
 const push = require('./configure-firebase.cjs').configureFirebase(mobile);
-fs.writeFileSync(path.join(output, 'native-settings.js'), 'window.SIQ_PLAY_APP = true;\nwindow.SIQ_NATIVE_PUSH_ENABLED = ' + push + ' && window.Capacitor?.getPlatform?.() === \"android\";\nwindow.JTPQ_CONFIG.allowCompanySignup = false;\n');
+fs.writeFileSync(path.join(output, 'native-settings.js'), 'window.SIQ_PLAY_APP = true;\nwindow.SIQ_NATIVE_PUSH_ENABLED = ' + push + ' && window.Capacitor?.getPlatform?.() === \"android\";\nwindow.JTPQ_CONFIG.allowCompanySignup = true;\n');
 console.log('Built bundled mobile app. Native push configured: ' + push);

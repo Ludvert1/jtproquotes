@@ -628,7 +628,7 @@ const fsBase = () => TENANT ? db.collection("companies").doc(TENANT) : db;
 const col = name => fsBase().collection(name);
 const PRODUCT = window.JTPQ_CONFIG && window.JTPQ_CONFIG.productName || "S-I-Quotespro";
 const IS_PLAY_APP = window.SIQ_PLAY_APP === true;
-const ALLOW_COMPANY_SIGNUP = !IS_PLAY_APP && !!(window.JTPQ_CONFIG && window.JTPQ_CONFIG.allowCompanySignup);
+const ALLOW_COMPANY_SIGNUP = !!(window.JTPQ_CONFIG && window.JTPQ_CONFIG.allowCompanySignup);
 const REF_CODE = (() => {
   const clean = v => String(v || "").toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 30);
   try {
