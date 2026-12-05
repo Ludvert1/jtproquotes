@@ -65,6 +65,14 @@ jobs:
           }
           printf '%s' "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/siq-upload.jks"
           chmod 600 "$RUNNER_TEMP/siq-upload.jks"
+          keytool -list -keystore "$RUNNER_TEMP/siq-upload.jks" -storepass "$PASSWORD" > /dev/null 2>&1 \
+            && echo "Keystore password OK." \
+            || echo "::warning::Keystore password did not open the store (or keytool unavailable)."
+          keytool -list -keystore "$RUNNER_TEMP/siq-upload.jks" -storepass "$PASSWORD" 2>/dev/null \
+            | sed -n 's/^\(.*\), .*, PrivateKeyEntry.*/alias-present/p' | head -1
+          printf 'Configured alias matches a key entry: '
+          keytool -list -keystore "$RUNNER_TEMP/siq-upload.jks" -storepass "$PASSWORD" -alias "$ALIAS" > /dev/null 2>&1 \
+            && echo yes || echo no
       - name: Build signed Android release
         if: github.event_name == 'workflow_dispatch'
         working-directory: mobile/android
@@ -72,6 +80,7 @@ jobs:
           ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/siq-upload.jks
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           ANDROID_VERSION_CODE: ${{ inputs.version_code }}
         run: ./gradlew --no-daemon bundleRelease assembleRelease lintRelease
       - name: Verify signed release
