@@ -234,6 +234,10 @@
     {
       "source": "/api/reviews",
       "destination": "/api/contact"
+    },
+    {
+      "source": "/api/book",
+      "destination": "/api/contact?book=1"
     }
   ]
 }
