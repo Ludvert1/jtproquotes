@@ -43,7 +43,9 @@ const result = babel.transformSync(fs.readFileSync(path.join(root, 'src/app.jsx'
   presets: [[require.resolve('../../node_modules/@babel/preset-react'), { runtime: 'classic' }]],
   comments: false,
 });
-const shared = fs.readFileSync(path.join(root, 'src/scope-templates.js'), 'utf8');
+// Same order as the website build (build.js): the Spanish catalog and the t()/LANG
+// helpers must load before the app code, or the app throws on its first translated string.
+const shared = fs.readFileSync(path.join(root, 'src/i18n-es.js'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'src/scope-templates.js'), 'utf8');
 const code = (shared + '\n' + result.code).replace(/<\/script>/gi, '<\\/script>');
 if (!template.includes('/*__APP__*/')) throw Error('Missing app template marker');
 fs.writeFileSync(path.join(output, 'index.html'), template.replace('/*__APP__*/', code));

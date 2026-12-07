@@ -198,3 +198,17 @@ test('Firebase configuration matches the registered Android app and rejects anot
     assert.throws(() => configureFirebase(mobile), /does not match/);
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });
+
+test('the bundled Android app defines the translation helpers before the app code runs', () => {
+  // Version 1.0.2 shipped with the Spanish catalog missing from the Android bundle, so the
+  // app threw "t is not defined" on launch and showed a blank screen. Guard against that.
+  const script = fs.readFileSync(path.join(root, 'mobile/scripts/build-mobile.cjs'), 'utf8');
+  assert.match(script, /src\/i18n-es\.js/, 'build-mobile.cjs must inline src/i18n-es.js like build.js does');
+  const bundle = path.join(root, 'mobile/www/index.html');
+  if (!fs.existsSync(bundle)) return; // CI builds www (sync:android) before running these checks.
+  const html = fs.readFileSync(bundle, 'utf8');
+  const helpers = html.indexOf('const t = ');
+  const app = html.indexOf('const IS_PLAY_APP');
+  assert.ok(html.includes('const SIQ_ES'), 'bundle is missing the Spanish catalog');
+  assert.ok(helpers !== -1 && app !== -1 && helpers < app, 'bundle must define t() before the app code');
+});
