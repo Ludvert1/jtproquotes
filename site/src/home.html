@@ -217,6 +217,10 @@ details p { padding-bottom: 16px; color: var(--muted) }
 .rv cite b { color: var(--ink) }
 
 /* final cta + footer */
+.holiday { background: linear-gradient(90deg,#B3261E,#0F6B3A); color: #fff; font-size: 15px; line-height: 1.45; padding: 10px 0; text-align: center }
+.holiday b { font-weight: 700 }
+.holiday a { color: #fff; font-weight: 700; text-decoration: underline; white-space: nowrap; margin-left: 6px }
+.plan .promo { font-size: 13.5px; color: #0F6B3A; font-weight: 700; margin-top: 4px }
 .final { background: var(--gold); color: var(--navy); padding-block: 56px }
 .final .wrap { display: flex; justify-content: space-between; align-items: center; gap: 24px; flex-wrap: wrap }
 .final h2 { font-size: clamp(34px, 5vw, 54px) }
@@ -264,6 +268,8 @@ footer small { font: 600 12px/1 var(--mono); letter-spacing: .1em; color: var(--
     </nav>
   </div>
 </header>
+<div class="holiday" data-holiday><div class="wrap"><b>🎄 Holiday promo: 50% off your first month on any plan.</b> <span>Starter is $24.50 for the first month, then $49/month. Applied automatically at checkout. Ends Dec 31.</span> <a href="{{APP}}/?start">Claim the offer</a></div></div>
+<script>(function(){if(Date.now()>=Date.parse("2027-01-01T06:00:00Z"))document.querySelectorAll("[data-holiday]").forEach(function(e){e.remove()})})();</script>
 
 <main id="top" class="{{MAINCLASS}}">
 <section data-page="home" class="hero">
@@ -411,18 +417,21 @@ footer small { font: 600 12px/1 var(--mono); letter-spacing: .1em; color: var(--
       <div class="plan">
         <div class="pname"><h3>Starter</h3></div>
         <div class="price">$49<small> /month</small></div>
+        <div class="promo" data-holiday>🎄 $24.50 first month</div>
         <ul><li>1 user</li><li>AI quotes from photos and leads</li><li>Branded PDF quotes</li><li>Lead inbox connection</li></ul>
         <a class="btn btn-line" href="{{APP}}/?start">Start free</a>
       </div>
       <div class="plan pop">
         <div class="pname"><h3>Pro</h3><span class="badge">MOST POPULAR</span></div>
         <div class="price">$99<small> /month</small></div>
+        <div class="promo" data-holiday>🎄 $49.50 first month</div>
         <ul><li>Up to 3 users</li><li>Everything in Starter</li><li>Phone alerts for every lead</li><li>Property lookup</li></ul>
         <a class="btn btn-gold" href="{{APP}}/?start">Start free</a>
       </div>
       <div class="plan">
         <div class="pname"><h3>Team</h3></div>
         <div class="price">$199<small> /month</small></div>
+        <div class="promo" data-holiday>🎄 $99.50 first month</div>
         <ul><li>Up to 10 users</li><li>Everything in Pro</li><li>Owner approvals</li><li>Activity log</li></ul>
         <a class="btn btn-line" href="{{APP}}/?start">Start free</a>
       </div>

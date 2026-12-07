@@ -281,6 +281,12 @@ t('Gentle reminders with the message already written.','Recordatorios amables co
 t('Schedule the job','Programa el trabajo','Planifiez le chantier')
 t('Start dates, crew and notes. Upcoming jobs show on your dashboard.','Fechas de inicio, equipo y notas. Los próximos trabajos aparecen en tu panel.','Dates de début, équipe et notes. Les prochains chantiers apparaissent sur votre tableau de bord.')
 t('Example screens with sample data. Names and numbers are made up.','Pantallas de ejemplo con datos de muestra. Los nombres y las cifras son inventados.',"Écrans d'exemple avec des données fictives. Les noms et les chiffres sont inventés.")
+t("🎄 Holiday promo: 50% off your first month on any plan.","🎄 Promo navideña: 50% de descuento en tu primer mes en cualquier plan.","🎄 Promo des fêtes : 50 % de rabais sur votre premier mois, peu importe le forfait.")
+t("Starter is $24.50 for the first month, then $49/month. Applied automatically at checkout. Ends Dec 31.","Starter cuesta $24.50 el primer mes y luego $49/mes. Se aplica automáticamente al pagar. Termina el 31 de diciembre.","Starter coûte 24,50 $ le premier mois, puis 49 $/mois. Appliqué automatiquement au paiement. Se termine le 31 décembre.")
+t("Claim the offer","Aprovecha la oferta","Profitez de l'offre")
+t("🎄 $24.50 first month","🎄 $24.50 el primer mes","🎄 24,50 $ le premier mois")
+t("🎄 $49.50 first month","🎄 $49.50 el primer mes","🎄 49,50 $ le premier mois")
+t("🎄 $99.50 first month","🎄 $99.50 el primer mes","🎄 99,50 $ le premier mois")
 KEEP = ["S-I-Quotespro","SI","S-I-QUOTESPRO","THUMBTACK","ANGI","HOMEADVISOR","YELP","BARK","Quill","Scout","Ledger","HVAC","Pro","{{VIDEO}}","Settings → Lead inbox","Copy my lead script","script.google.com","New project","Save","setup","Run","Advanced","Go to project","Allow","✅ CONNECTED","stopConnector","support@s-i-quotespro.com","(713) 835-8245"]
 json.dump({"keep":KEEP,"js":{k:{"en":v[0],"es":v[1],"fr":v[2]} for k,v in J.items()}},open("meta.json","w"),ensure_ascii=False,indent=1)
 json.dump({k:v[0] for k,v in T.items()},open("es.json","w"),ensure_ascii=False,indent=1)

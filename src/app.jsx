@@ -4246,6 +4246,7 @@ function PlanPicker({ billing, onError }) {
   const [busy, setBusy] = useState("");
   const plans = (billing && billing.plans) || [];
   const trial = !!(billing && billing.trialAvailable);
+  const holiday = billing && billing.holiday;
   const go = async (plan) => {
     setBusy(plan);
     try { const r = await billingCall("checkout", { plan }); window.location.href = r.url; }
@@ -4253,12 +4254,18 @@ function PlanPicker({ billing, onError }) {
   };
   return (
     <div>
+      {holiday && <HolidayPromo />}
       <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))" }}>
         {plans.map((p) => (
           <div key={p.id} style={{ border: `2px solid ${p.id === "pro" ? BRAND.gold : BRAND.line}`, borderRadius: 12, padding: 16, background: "#fff", display: "flex", flexDirection: "column" }}>
             {p.id === "pro" && <div style={{ fontSize: 11, fontWeight: 700, color: BRAND.amber, letterSpacing: "0.08em", marginBottom: 4 }}>{t("MOST POPULAR")}</div>}
             <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 22, fontWeight: 700, color: BRAND.navy }}>{PLAN_LABEL[p.id] || p.name}</div>
-            <div style={{ fontSize: 26, fontWeight: 800, color: BRAND.ink }}>${p.price}<span style={{ fontSize: 13, fontWeight: 500, color: BRAND.sub }}>{t("/month")}</span></div>
+            {holiday
+              ? <div>
+                  <div style={{ fontSize: 26, fontWeight: 800, color: BRAND.green }}>${(p.price * (100 - holiday.pct) / 100).toFixed(2)}<span style={{ fontSize: 13, fontWeight: 500, color: BRAND.sub }}> {t("first month")}</span></div>
+                  <div style={{ fontSize: 12.5, color: BRAND.sub }}>{t("then")} ${p.price}{t("/month")}</div>
+                </div>
+              : <div style={{ fontSize: 26, fontWeight: 800, color: BRAND.ink }}>${p.price}<span style={{ fontSize: 13, fontWeight: 500, color: BRAND.sub }}>{t("/month")}</span></div>}
             <div style={{ fontSize: 13, color: BRAND.sub, margin: "6px 0 12px", flex: 1 }}>{p.blurb}</div>
             <Btn kind={p.id === "pro" ? "gold" : "primary"} disabled={!!busy} onClick={() => go(p.id)}>{busy === p.id ? t("Opening…") : trial ? t("Start free trial") : "Choose " + (PLAN_LABEL[p.id] || "")}</Btn>
           </div>
@@ -4275,6 +4282,17 @@ function PlanPicker({ billing, onError }) {
   );
 }
 
+/* Holiday promo banner (shown only while the server says the promo is on). */
+function HolidayPromo({ compact }) {
+  return (
+    <div className="siq-holiday" style={{ background: "linear-gradient(90deg,#B3261E,#0F6B3A)", color: "#fff", borderRadius: 12, padding: compact ? "8px 12px" : "12px 14px", marginBottom: compact ? 0 : 12, marginTop: compact ? 8 : 0, fontSize: compact ? 13 : 14.5, lineHeight: 1.4 }}>
+      <strong>{t("🎄 HOLIDAY PROMO: 50% off your first month on any plan.")}</strong>{" "}
+      {t("Starter is $24.50 for the first month, then $49/month. Applied automatically at checkout. Ends Dec 31.")}
+      <style>{"@keyframes siqGlow{0%,100%{box-shadow:0 0 0 0 rgba(212,160,23,.0)}50%{box-shadow:0 0 0 4px rgba(212,160,23,.55)}}.siq-holiday{animation:siqGlow 2.4s ease-in-out infinite}@media (prefers-reduced-motion: reduce){.siq-holiday{animation:none}}"}</style>
+    </div>
+  );
+}
+
 /* Trial progress on the dashboard: quotes used, days left, a way to choose a plan. */
 function TrialBanner({ billing, isOwner, onChoose }) {
   const used = billing.quotesUsed || 0, max = billing.quoteLimit || 7;
@@ -4287,6 +4305,7 @@ function TrialBanner({ billing, isOwner, onChoose }) {
         <div style={{ fontWeight: 800, color: BRAND.navy, fontSize: 14.5 }}>{t("Free trial ·")} {used} of {max} {t("quotes used")}{billing.billingStatus !== "trialing" && billing.trialDaysLeft ? " · " + billing.trialDaysLeft + " day" + (billing.trialDaysLeft === 1 ? "" : "s") + " left" : ""}</div>
         <div style={{ height: 8, background: BRAND.paper, borderRadius: 99, marginTop: 7, overflow: "hidden" }}><div style={{ width: pct + "%", height: "100%", background: hot ? BRAND.amber : BRAND.gold }} /></div>
         <div style={{ fontSize: 12.5, color: BRAND.sub, marginTop: 5 }}>{left === 0 ? t("Your free quotes are used.") : left === 1 ? t("1 free quote left — choose a plan so you're never stopped mid-job.") : left + " free quotes left. Plans start at $49/month."}</div>
+        {isOwner && billing.holiday && <HolidayPromo compact />}
       </div>
       {isOwner && (billing.billingStatus === "trialing"
         ? <span style={{ fontSize: 13, color: BRAND.green, fontWeight: 700 }}>{t("Card on file · your")} {PLAN_LABEL[billing.plan] || ""} {t("plan starts after quote")} {max}</span>

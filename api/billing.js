@@ -13,7 +13,7 @@
 
 const { bad, parseBody, verifyCaller, getDocAsServer, setDocAsServer } = require("./_lib");
 const { withMonitor } = require("./_monitor");
-const { PLANS, TRIAL_DAYS, stripe, stripeOn, testMode, priceFor, portalConfig, billingFields } = require("./_stripe");
+const { HOLIDAY, holidayActive, PLANS, TRIAL_DAYS, stripe, stripeOn, testMode, priceFor, portalConfig, billingFields } = require("./_stripe");
 const { loadCompany, accessOf, trialCap, quotesUsed, TRIAL_QUOTES } = require("./_access");
 const { alertOwner } = require("./_monitor");
 
@@ -56,6 +56,20 @@ async function referralCoupon() {
   return id;
 }
 
+/* Holiday promo coupon: 50% off the first paid month. "Repeating, 1 month"
+   counts from sign-up, so it covers the first charge after the free trial.
+   It can't be redeemed after the promo ends. */
+async function holidayCoupon() {
+  const id = HOLIDAY.coupon;
+  try { const c = await stripe("GET", "coupons/" + id); if (c && c.id) return id; } catch {}
+  await stripe("POST", "coupons", {
+    id, percent_off: HOLIDAY.pct, duration: "repeating", duration_in_months: 1,
+    redeem_by: Math.floor(new Date(HOLIDAY.ends).getTime() / 1000),
+    name: "Holiday promo: " + HOLIDAY.pct + "% off first month",
+  }, "siq-coupon-" + id);
+  return id;
+}
+
 function publicView(co) {
   if (co.reviewDemo === true) return {
     access: accessOf(co), reviewDemo: true,
@@ -71,7 +85,8 @@ function publicView(co) {
     access: accessOf(co), trialDaysLeft: left,
     quotesUsed: used, quoteLimit: TRIAL_QUOTES,
     // Can a new checkout still start with free days? (not once the 7 free quotes are used)
-    trialAvailable: !co.stripeSubscriptionId && left > 0 && used < TRIAL_QUOTES, referralDiscount: !!co.referredBy && !co.stripeSubscriptionId,
+    trialAvailable: !co.stripeSubscriptionId && left > 0 && used < TRIAL_QUOTES, referralDiscount: !!co.referredBy && !co.stripeSubscriptionId && !holidayActive(),
+    holiday: !co.stripeSubscriptionId && holidayActive() ? { pct: HOLIDAY.pct, ends: HOLIDAY.ends } : null,
     plan: co.plan || "trial", billingStatus: co.billingStatus || "", trialEnds: co.trialEnds || "",
     currentPeriodEnd: co.currentPeriodEnd || "", cancelAtPeriodEnd: !!co.cancelAtPeriodEnd,
     hasCard: !!co.stripeSubscriptionId, cardCheck: co.cardCheck || "",
@@ -256,8 +271,11 @@ const handler = async (req, res) => {
         mode: "subscription", customer: co.stripeCustomerId, client_reference_id: cid,
         line_items: [{ price: await priceFor(plan), quantity: 1 }],
         payment_method_collection: "always",
-        // Referred companies get 25% off their first paid month; others may type a promo code.
-        ...(co.referredBy && !co.referralDiscountUsed ? { discounts: [{ coupon: await referralCoupon() }] } : { allow_promotion_codes: true }),
+        // Until Dec 31: everyone gets the holiday 50% off their first paid month (better than the
+        // 25% referral, and Stripe allows one discount). After that: referred companies get 25%
+        // off their first paid month; others may type a promo code.
+        ...(holidayActive() ? { discounts: [{ coupon: await holidayCoupon() }] }
+          : co.referredBy && !co.referralDiscountUsed ? { discounts: [{ coupon: await referralCoupon() }] } : { allow_promotion_codes: true }),
         subscription_data: Object.assign({ metadata: { siq_company: cid, siq_plan: plan } }, daysLeft >= 1 ? { trial_period_days: Math.min(daysLeft, TRIAL_DAYS) } : {}),
         custom_text: { submit: { message: daysLeft >= 1
           ? "Nothing is charged today. Your card gets a $1 hold that's released right away. Your plan starts when your free trial ends: after 14 days or your 7th quote, whichever comes first. Cancel any time before then."

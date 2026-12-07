@@ -16,6 +16,12 @@ const PLANS = {
   team: { name: "S-I-Quotespro Team", amount: 19900, users: 10, blurb: "Up to 10 users · owner approvals · activity log" },
 };
 const TRIAL_DAYS = 14;
+
+/* Holiday promo: 50% off the first paid month on any plan, for anyone who
+   picks a plan before the end of Dec 31, 2026 (Central time). Applied
+   automatically at checkout; switches itself off after the end date. */
+const HOLIDAY = { pct: 50, coupon: "siq_holiday50_2026", ends: "2027-01-01T06:00:00Z" };
+const holidayActive = (now) => (now || Date.now()) < new Date(HOLIDAY.ends).getTime();
 const lookupKey = (plan) => "siq_" + plan + "_monthly";
 const stripeOn = () => !!process.env.STRIPE_SECRET_KEY;
 const testMode = () => String(process.env.STRIPE_SECRET_KEY || "").startsWith("sk_test_");
@@ -113,4 +119,4 @@ function billingFields(sub) {
   };
 }
 
-module.exports = { PLANS, TRIAL_DAYS, stripe, stripeOn, testMode, priceFor, portalConfig, planOf, billingFields };
+module.exports = { HOLIDAY, holidayActive, PLANS, TRIAL_DAYS, stripe, stripeOn, testMode, priceFor, portalConfig, planOf, billingFields };
