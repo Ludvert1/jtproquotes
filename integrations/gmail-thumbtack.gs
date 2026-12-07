@@ -46,6 +46,8 @@ var SEARCHES = [
   // Thumbtack mail that reached Gmail by forwarding from the business inbox,
   // in case the forwarder rewraps it as "Fwd:" from info@jtproconstruction.com.
   'to:info@jtproconstruction.com thumbtack newer_than:2d -from:thumbtack.com -label:JTPQ-Filed -subject:(receipt OR invoice OR "weekly" OR "tips" OR "budget" OR "payment")',
+  // Free-estimate requests from the form on jtproconstruction.com (sent by Web3Forms).
+  'from:notify@web3forms.com subject:"free-estimate request" newer_than:2d -label:JTPQ-Filed',
   // Add more as you need them, one per line, each in quotes and comma-ended:
   // 'from:angi.com newer_than:2d -label:JTPQ-Filed',
   // 'subject:"new quote request" newer_than:2d -label:JTPQ-Filed',
