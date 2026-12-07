@@ -44,9 +44,15 @@ async function openSlots() {
   if (!all.length) return [];
   const { queryAsServer } = require("./_lib");
   const days = [...new Set(all.map((x) => x.date))];
+  const tMin = all[0].start, tMax = new Date(new Date(all[all.length - 1].start).getTime() + 2 * 36e5).toISOString();
+  // Deleting (or moving) the event in Google Calendar cancels the booking and frees its time.
+  const events = await cal.liveEvents(tMin, tMax);
   const taken = {};
-  await Promise.all(days.map(async (d) => { taken[d] = (await queryAsServer("estimateBookings", { date: d }).catch(() => [])).map((b) => b.slot); }));
-  const busy = await cal.busyRanges(all[0].start, new Date(new Date(all[all.length - 1].start).getTime() + 2 * 36e5).toISOString());
+  await Promise.all(days.map(async (d) => {
+    taken[d] = (await queryAsServer("estimateBookings", { date: d }).catch(() => [])).filter((b) => !cal.isReleased(b, events)).map((b) => b.slot);
+  }));
+  // Busy times on the calendars (a deleted booking event is no longer busy).
+  const busy = await cal.busyRanges(tMin, tMax);
   return all.filter((x) => {
     if ((taken[x.date] || []).length >= cal.MAX_PER_DAY) return false;
     if ((taken[x.date] || []).includes(x.id)) return false;
@@ -74,9 +80,18 @@ async function bookingHandler(req, res) {
   const booking = { slot, date: slot.slice(0, 10), start: pick.start, label: pick.label, name, phone, email, city, service, details, status: "booked", at: new Date().toISOString(), ip: String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() };
   try { await createDocAsServer("estimateBookings", slot, booking); }
   catch (e) {
-    if (/\(409\)/.test(e.message)) return bad(res, 409, "That time was just taken. Please pick another one.");
+    if (/\(409\)/.test(e.message)) {
+      // The time showed as open, so the old booking there was cancelled: replace it.
+      const { getDocAsServer, setDocAsServer } = require("./_lib");
+      const old = await getDocAsServer("estimateBookings/" + slot).catch(() => null);
+      const events = await cal.liveEvents(new Date(Date.now() - 864e5).toISOString(), new Date(Date.now() + 30 * 864e5).toISOString());
+      if (!cal.isReleased(old, events)) return bad(res, 409, "That time was just taken. Please pick another one.");
+      try { await setDocAsServer("estimateBookings/" + slot, booking); }
+      catch (e2) { console.error("[book] rebook:", e2.message); return bad(res, 503, "Couldn't book right now. Please call or text 713-835-8245."); }
+    } else {
     console.error("[book] save:", e.message);
     return bad(res, 503, "Couldn't book right now. Please call or text 713-835-8245.");
+    }
   }
   let onCalendar = false;
   try {

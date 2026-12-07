@@ -10,9 +10,13 @@
        named after the slot, and Firestore refuses a second one.
      · Times that are busy on Joel's Google Calendar aren't offered.
      · Every booking is added to that Google Calendar with reminders.
+     · To cancel, delete the event in Google Calendar (or move it): the
+       time opens up again on the website.
 
    Environment (Vercel):
-     GOOGLE_CALENDAR_ID   the calendar to use (default ludvert@gmail.com).
+     GOOGLE_CALENDAR_ID     the calendar bookings go on (default ludvert@gmail.com).
+     GOOGLE_BUSY_CALENDARS  optional, comma-separated: other calendars whose busy
+                            times block a slot (e.g. a personal one with work shifts).
    One-time setup: in Google Calendar → Settings → that calendar → "Share
    with specific people", add the service account's client_email (from
    FIREBASE_SERVICE_ACCOUNT) with "Make changes to events".
@@ -27,6 +31,9 @@ const OPEN_DAYS = [1, 2, 3, 4, 5, 6]; // Mon–Sat (0 = Sunday)
 const DAYS_AHEAD = 14;
 const MIN_NOTICE_H = 12;
 const calendarId = () => process.env.GOOGLE_CALENDAR_ID || "ludvert@gmail.com";
+/* Calendars whose busy times block a slot: the estimates calendar plus any
+   listed in GOOGLE_BUSY_CALENDARS (e.g. Joel's personal one with Delta shifts). */
+const busyCalendars = () => [...new Set([calendarId()].concat(String(process.env.GOOGLE_BUSY_CALENDARS || "").split(",").map((x) => x.trim()).filter(Boolean)))];
 
 /* "-06:00" or "-05:00" for a given Central date (handles daylight saving). */
 function offsetFor(dateStr) {
@@ -95,13 +102,17 @@ async function busyRanges(timeMin, timeMax) {
     const token = await calendarToken();
     const r = await fetch("https://www.googleapis.com/calendar/v3/freeBusy", {
       method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
-      body: JSON.stringify({ timeMin, timeMax, timeZone: TZ, items: [{ id: calendarId() }] }),
+      body: JSON.stringify({ timeMin, timeMax, timeZone: TZ, items: busyCalendars().map((id) => ({ id })) }),
     });
     if (!r.ok) { console.error("[book] freeBusy", r.status); return []; }
     const d = await r.json();
-    const cal = d.calendars && d.calendars[calendarId()];
-    if (!cal || cal.errors) { console.error("[book] calendar not readable yet:", JSON.stringify(cal && cal.errors)); return []; }
-    return (cal.busy || []).map((b) => [new Date(b.start).getTime(), new Date(b.end).getTime()]);
+    const out = [];
+    for (const id of busyCalendars()) {
+      const cal = d.calendars && d.calendars[id];
+      if (!cal || cal.errors) { console.error("[book] calendar not readable yet:", id, JSON.stringify(cal && cal.errors)); continue; }
+      (cal.busy || []).forEach((b) => out.push([new Date(b.start).getTime(), new Date(b.end).getTime()]));
+    }
+    return out;
   } catch (e) { console.error("[book] freeBusy:", e.message); return []; }
 }
 
@@ -123,4 +134,29 @@ async function addEvent(b) {
   return (await r.json()).id;
 }
 
-module.exports = { TZ, SLOT_HOURS, APPOINTMENT_MIN, MAX_PER_DAY, candidateSlots, busyRanges, addEvent, label };
+/* Booking events on the estimates calendar in a window: id → start time (ms).
+   Returns null if the calendar can't be read (then nothing counts as cancelled). */
+async function liveEvents(timeMin, timeMax) {
+  try {
+    const token = await calendarToken();
+    const q = new URLSearchParams({ timeMin, timeMax, singleEvents: "true", maxResults: "2500" });
+    const r = await fetch("https://www.googleapis.com/calendar/v3/calendars/" + encodeURIComponent(calendarId()) + "/events?" + q, { headers: { Authorization: "Bearer " + token } });
+    if (!r.ok) { console.error("[book] events list", r.status); return null; }
+    const d = await r.json();
+    const map = {};
+    (d.items || []).forEach((e) => { if (e.status !== "cancelled" && e.start && e.start.dateTime) map[e.id] = new Date(e.start.dateTime).getTime(); });
+    return map;
+  } catch (e) { console.error("[book] events list:", e.message); return null; }
+}
+
+/* A booking no longer holds its time if it was marked cancelled, or if its
+   Google Calendar event was deleted or moved to a different time. */
+function isReleased(b, events) {
+  if (!b) return true;
+  if (b.status === "canceled") return true;
+  if (!events || !b.calendarEventId) return false;
+  const at = events[b.calendarEventId];
+  return at === undefined || at !== new Date(b.start).getTime();
+}
+
+module.exports = { liveEvents, isReleased, TZ, SLOT_HOURS, APPOINTMENT_MIN, MAX_PER_DAY, candidateSlots, busyRanges, addEvent, label };
