@@ -310,6 +310,16 @@ function realOutage(key) {
   };
 })();
 
+/* Firebase Storage needs the Blaze plan. Without a bucket every upload fails with
+   storage/unknown (404) or storage/bucket-not-found; photos still work from the small copy. */
+let storageMissing = false;
+const isStorageMissing = (e) => {
+  const code = String((e && e.code) || "");
+  if (/bucket-not-found|project-not-found/.test(code)) return true;
+  const body = String((e && (e.serverResponse || (e.customData && e.customData.serverResponse))) || "");
+  return code === "storage/unknown" && /"code"\s*:\s*404|Not Found/i.test(body);
+};
+
 const warn = (where) => (e) => {
   console.warn("[S-I-Quotespro] " + where + ":", (e && e.message) || e);
   // Permission and server errors from the database mean something is misconfigured; offline blips don't.
@@ -2673,7 +2683,7 @@ function QuoteForm({ me, isOwner, isManager, settings, notify, existing, onSave,
   const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error("timed out")), ms))]);
 
   const uploadInBackground = (shots, atts) => {
-    if (!fbStorage) return;
+    if (!fbStorage || storageMissing) return;
     shots.forEach(async (sh, i) => {
       const att = atts[i];
       try {
@@ -2688,6 +2698,10 @@ function QuoteForm({ me, isOwner, isManager, settings, notify, existing, onSave,
           attachments: (p.attachments || []).map((a) => (a.id === att.id ? Object.assign({}, a, { url, path }) : a)),
         }));
       } catch (e) {
+        // No Storage bucket on the project (Firebase answers 404). That is a setup
+        // choice, not a fault: the quote keeps the small copy, so stop trying for the
+        // rest of this session and don't raise an alert for it.
+        if (isStorageMissing(e)) { storageMissing = true; console.warn("[S-I-Quotespro] Firebase Storage is not set up; keeping the small photo copy."); return; }
         warn("full-size photo upload (the small copy is kept)")(e);
       }
     });

@@ -707,6 +707,13 @@ function realOutage(key) {
     }
   };
 })();
+let storageMissing = false;
+const isStorageMissing = e => {
+  const code = String(e && e.code || "");
+  if (/bucket-not-found|project-not-found/.test(code)) return true;
+  const body = String(e && (e.serverResponse || e.customData && e.customData.serverResponse) || "");
+  return code === "storage/unknown" && /"code"\s*:\s*404|Not Found/i.test(body);
+};
 const warn = where => e => {
   console.warn("[S-I-Quotespro] " + where + ":", e && e.message || e);
   const code = String(e && e.code || "");
@@ -5370,7 +5377,7 @@ function QuoteForm({
   }));
   const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error("timed out")), ms))]);
   const uploadInBackground = (shots, atts) => {
-    if (!fbStorage) return;
+    if (!fbStorage || storageMissing) return;
     shots.forEach(async (sh, i) => {
       const att = atts[i];
       try {
@@ -5394,6 +5401,11 @@ function QuoteForm({
           }) : a)
         }));
       } catch (e) {
+        if (isStorageMissing(e)) {
+          storageMissing = true;
+          console.warn("[S-I-Quotespro] Firebase Storage is not set up; keeping the small photo copy.");
+          return;
+        }
         warn("full-size photo upload (the small copy is kept)")(e);
       }
     });
