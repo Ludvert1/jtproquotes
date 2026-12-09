@@ -167,7 +167,7 @@ test('dashboard renders device recovery and blocks recovery when the server revi
 test('editor transaction rejects an old cloud revision without writing anything', async () => {
   let writes = 0;
   const context = vm.createContext({
-    CLOUD: true, IS_PLAY_APP: true, quotes: {},
+    CLOUD: true, IS_PLAY_APP: true, quotes: {}, fitQuoteForSave: async (q) => q,
     col: () => ({ doc: () => ({}) }),
     nativeRevision: (q) => q ? q.updatedAt || q.createdAt || null : null,
     db: { runTransaction: async (fn) => fn({ get: async () => ({ exists: true, data: () => ({ updatedAt: 'server-two', status: 'approved' }) }), set: () => { writes++; } }) },

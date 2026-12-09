@@ -958,6 +958,7 @@ function App() {
   const visibleQuotes = isManager ? Object.values(quotes) : myQuotes;
 
   const upsertQuote = async (q, options) => {
+    q = await fitQuoteForSave(q);
     if (CLOUD) {
       const before = quotes && quotes[q.id];
       /* Once a photo's full-size copy is in Storage, the saved quote no longer
@@ -1716,6 +1717,67 @@ function Dashboard({ me, isOwner, isManager, quotes, users, settings, onOpen, on
      before the quote is approved.
    - Everything lands as a draft and goes through the normal approval. */
 
+/* The database refuses any quote over 1 MiB, and the small photo copies live
+   inside the quote. Before every save: keep one copy of each photo (retrying an
+   AI draft used to attach the same photos again), then shrink the copies a step
+   at a time until the quote fits. A quote that had grown too big to save is
+   repaired the next time it is saved. */
+const QUOTE_BYTES_BUDGET = 900000;
+const quoteBytes = (q) => { const s = JSON.stringify(q); try { return new Blob([s]).size; } catch { return s.length; } };
+const SHRUNK_THUMBS = new Map();
+function reencodeThumb(dataUrl, maxEdge, quality) {
+  const key = maxEdge + "|" + quality + "|" + dataUrl.length + "|" + dataUrl.slice(-48);
+  if (SHRUNK_THUMBS.has(key)) return Promise.resolve(SHRUNK_THUMBS.get(key));
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const s = Math.min(1, maxEdge / Math.max(img.width, img.height));
+        const c = document.createElement("canvas");
+        c.width = Math.max(1, Math.round(img.width * s)); c.height = Math.max(1, Math.round(img.height * s));
+        const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
+        const out = c.toDataURL("image/jpeg", quality);
+        const best = out.length < dataUrl.length ? out : dataUrl;
+        SHRUNK_THUMBS.set(key, best); resolve(best);
+      } catch (e) { resolve(dataUrl); }
+    };
+    img.onerror = () => resolve(dataUrl);
+    img.src = dataUrl;
+  });
+}
+async function fitQuoteForSave(q) {
+  const atts = (q && q.attachments) || [];
+  if (!atts.length) return q;
+  const keep = [], idMap = {}, byThumb = {};
+  for (const a of atts) {
+    const first = a && a.thumb ? byThumb[a.thumb] : null;
+    if (first) {
+      idMap[a.id] = first.id;
+      if (a.show) first.show = true;
+      if (!first.url && a.url) { first.url = a.url; first.path = a.path; }
+      continue;
+    }
+    const c = Object.assign({}, a);
+    if (a && a.thumb) byThumb[a.thumb] = c;
+    keep.push(c);
+  }
+  let out = q;
+  if (keep.length !== atts.length) {
+    out = Object.assign({}, q, {
+      attachments: keep,
+      assessment: (q.assessment || []).map((x) => (x && x.attId && idMap[x.attId] ? Object.assign({}, x, { attId: idMap[x.attId] }) : x)),
+    });
+  }
+  for (const [edge, quality] of [[320, 0.55], [260, 0.5], [200, 0.45]]) {
+    if (quoteBytes(out) <= QUOTE_BYTES_BUDGET) return out;
+    const smaller = await Promise.all(out.attachments.map(async (a) => (a && typeof a.thumb === "string" && a.thumb.startsWith("data:image")
+      ? Object.assign({}, a, { thumb: await reencodeThumb(a.thumb, edge, quality) }) : a)));
+    out = Object.assign({}, out, { attachments: smaller });
+  }
+  if (quoteBytes(out) > QUOTE_BYTES_BUDGET) throw new Error(t("This quote has too many photos to save. Remove a few photos and try again."));
+  return out;
+}
+
 /* Phones produce 4 MB photos; the request body has to stay small, and a job
    photo still shows everything that matters at ~1280px. */
 function shrinkImage(file, maxEdge) {
@@ -1994,6 +2056,34 @@ function PropertyPanel({ q, locked, onProperty }) {
   );
 }
 
+/* The photos and notes put into the AI assistant are kept on this device, per
+   quote, until a draft is applied. If a draft doesn't finish (no credits, the
+   app closed, the phone locked) reopening the quote brings the assistant back
+   with everything still in it. IndexedDB, because photos are too big for
+   localStorage; if it isn't available the assistant simply works as before. */
+const aiInputStore = (() => {
+  let dbp = null;
+  const open = () => dbp || (dbp = new Promise((res, rej) => {
+    try {
+      const r = indexedDB.open("siq-ai-input", 1);
+      r.onupgradeneeded = () => r.result.createObjectStore("inputs");
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+    } catch (e) { rej(e); }
+  }));
+  const run = (mode, fn) => open().then((db) => new Promise((res, rej) => {
+    const tx = db.transaction("inputs", mode);
+    const req = fn(tx.objectStore("inputs"));
+    tx.oncomplete = () => res(req && req.result);
+    tx.onerror = () => rej(tx.error);
+  }));
+  return {
+    get: (k) => run("readonly", (st) => st.get(k)).catch(() => null),
+    set: (k, v) => run("readwrite", (st) => st.put(v, k)).catch(() => {}),
+    del: (k) => run("readwrite", (st) => st.delete(k)).catch(() => {}),
+  };
+})();
+
 function AiAssistant({ me, q, settings, disabled, onApplyDraft, onApplyLead, onStartJob, onProperty, notify }) {
   const [open, setOpen] = useState(false);
   /* The AI draft runs on the server and is saved to aiJobs/<id> as it goes,
@@ -2015,6 +2105,38 @@ function AiAssistant({ me, q, settings, disabled, onApplyDraft, onApplyLead, onS
   const [draft, setDraft] = useState(null);
   const camRef = useRef(null);
   const fileRef = useRef(null);
+  const [restored, setRestored] = useState(false);
+  const inputReady = useRef(false);
+  const inputKey = "ai:" + (TENANT || "") + ":" + ((me && me.id) || "") + ":" + q.id;
+
+  /* Back on a quote whose AI draft didn't finish: reopen the assistant with the
+     photos and notes from last time. */
+  useEffect(() => {
+    if (!q.id) return;
+    let alive = true;
+    inputReady.current = false;
+    aiInputStore.get(inputKey).then((v) => {
+      if (!alive || !v) return;
+      const ph = Array.isArray(v.photos) ? v.photos.filter((x) => x && x.data).slice(0, MAX_PHOTOS) : [];
+      const tx = typeof v.text === "string" ? v.text : "";
+      if (!ph.length && !tx.trim()) return;
+      setPhotos((cur) => (cur.length ? cur : ph));
+      setText((cur) => cur || tx);
+      setRestored(true);
+      setOpen(true);
+    }).finally(() => { if (alive) inputReady.current = true; });
+    return () => { alive = false; };
+  }, [q.id]);
+
+  /* Keep what's in the assistant as it changes; empty means nothing to keep. */
+  useEffect(() => {
+    if (!inputReady.current || !q.id) return;
+    const h = setTimeout(() => {
+      if (photos.length || text.trim()) aiInputStore.set(inputKey, { text, photos, at: Date.now() });
+      else aiInputStore.del(inputKey);
+    }, 400);
+    return () => clearTimeout(h);
+  }, [text, photos]);
 
   useEffect(() => {
     if (!busy || busy === "apply") return;
@@ -2174,6 +2296,12 @@ function AiAssistant({ me, q, settings, disabled, onApplyDraft, onApplyLead, onS
         autoRef.current = true;
         setOpen(true); setJob({ id: latest.id, attIds: latest.attIds || [] }); setBusy("waiting");
       }
+      // The last try failed or never finished: say why, so it can be fixed and re-run.
+      else if (!latest.applied && Date.now() - new Date(latest.at || latest.startedAt).getTime() < 7 * 864e5) {
+        setErr(latest.status === "error"
+          ? (latest.error || t("The last AI draft didn't finish. Try again."))
+          : t("The last AI draft didn't finish. Try again."));
+      }
     }).catch(warn("ai jobs"));
     return () => { alive = false; };
   }, [q.id]);
@@ -2193,6 +2321,7 @@ function AiAssistant({ me, q, settings, disabled, onApplyDraft, onApplyLead, onS
       if (!r.ok) throw new Error(data.error || "That didn't work. Try again.");
       onApplyLead(data.fields, false, photos);
       logActivity(me.name, "Read a lead from a screenshot", q.quoteNo);
+      aiInputStore.del(inputKey); setRestored(false);
       reset();
     } catch (e) { setErr(e.message || t("That didn't work. Try again.")); }
     setBusy(null);
@@ -2216,6 +2345,7 @@ function AiAssistant({ me, q, settings, disabled, onApplyDraft, onApplyLead, onS
     try {
       onApplyDraft(draft, j && j.attIds && j.attIds.length ? [] : photos, j ? j.attIds : []);
       if (j && j.id) jobApi({ jobId: j.id, applied: true }).catch(warn("mark applied"));
+      aiInputStore.del(inputKey); setRestored(false);
       reset();
     }
     catch (e) { setErr(e.message || t("Couldn't apply the draft.")); }
@@ -2264,15 +2394,26 @@ function AiAssistant({ me, q, settings, disabled, onApplyDraft, onApplyLead, onS
             <div style={{ fontWeight: 700, color: BRAND.navy, fontSize: 15 }}>{t("AI quote from photos or a lead")}</div>
             <div style={{ fontSize: 12.5, color: BRAND.sub, marginTop: 2 }}>{t("Snap the job site or upload photos, paste the customer's Thumbtack message, and get the work detected, scoped and priced as a draft — with the questions to ask and a reply ready to send.")}</div>
           </div>
-          <Btn small kind="gold" onClick={() => setOpen(true)} disabled={disabled}>{t("Start")}</Btn>
+          <Btn small kind="gold" onClick={() => setOpen(true)} disabled={disabled}>{photos.length || text.trim() ? t("Continue") : t("Start")}</Btn>
         </div>
       ) : (
         <div onPaste={onPaste} onDrop={onDrop} onDragOver={(e) => e.preventDefault()}>
           <div className="flex items-center justify-between mb-3">
             <div style={{ fontWeight: 700, color: BRAND.navy, fontSize: 15 }}>{t("AI quote assistant")}</div>
-            <button onClick={reset} disabled={!!busy}
-              style={{ background: "none", border: "none", color: BRAND.sub, fontSize: 13, cursor: "pointer", textDecoration: "underline" }}>{t("Close")}</button>
+            <div className="flex items-center gap-3">
+              {!busy && !draft && (photos.length > 0 || text.trim()) && (
+                <button onClick={() => { if (window.confirm(t("Remove these photos and notes from the assistant? Photos already on the quote stay on it."))) { aiInputStore.del(inputKey); setRestored(false); reset(); } }}
+                  style={{ background: "none", border: "none", color: BRAND.sub, fontSize: 13, cursor: "pointer", textDecoration: "underline" }}>{t("Start over")}</button>
+              )}
+              <button onClick={() => { setOpen(false); setErr(""); setRestored(false); releaseScreen(); }} disabled={!!busy}
+                style={{ background: "none", border: "none", color: BRAND.sub, fontSize: 13, cursor: "pointer", textDecoration: "underline" }}>{t("Close")}</button>
+            </div>
           </div>
+          {restored && !draft && !busy && (
+            <div style={{ fontSize: 12.5, color: BRAND.green, background: "#EEF6EE", borderRadius: 8, padding: "8px 10px", marginBottom: 10 }}>
+              {t("Picked up where you left off — your photos and notes are still here. Fix anything, then draft again.")}
+            </div>
+          )}
 
           {!draft && (
             <div>
@@ -2774,12 +2915,15 @@ function QuoteForm({ me, isOwner, isManager, settings, notify, existing, onSave,
      straight away, so the job and its photos survive the phone locking. */
   const startJob = (shots) => {
     if (!shots || !shots.length) { if (!locked) onAutosave(Object.assign({}, q, { updatedAt: new Date().toISOString() })); return []; }
-    const atts = attachFrom(shots, "photo");
+    // A retry sends the same photos again: reuse the copies already on the quote.
+    const have = new Map((q.attachments || []).filter((a) => a && a.thumb).map((a) => [a.thumb, a.id]));
+    const fresh = shots.filter((sh) => !sh.thumb || !have.has(sh.thumb));
+    const atts = attachFrom(fresh, "photo");
     const next = Object.assign({}, q, { attachments: (q.attachments || []).concat(atts), updatedAt: new Date().toISOString() });
     setDirty(true); setQ(next);
     if (!locked) onAutosave(next);
-    uploadInBackground(shots, atts);
-    return atts.map((a) => a.id);
+    uploadInBackground(fresh, atts);
+    return shots.map((sh) => (sh.thumb && have.has(sh.thumb) ? have.get(sh.thumb) : atts[fresh.indexOf(sh)].id));
   };
 
   const applyDraft = (d, shots, existingIds) => {

@@ -8,7 +8,7 @@
                             by Vercel cron; "Run check now" in Admin too.
    Results are kept in ops/health (server-only). No secrets are returned.
 ============================================================ */
-const { getDocAsServer, setDocAsServer, adminToken, parseBody, fromFields, DOCS } = require("./_lib");
+const { getDocAsServer, setDocAsServer, adminToken, parseBody, fromFields, DOCS, QUOTE_MODEL } = require("./_lib");
 const { pushEnabled, sendToPeople } = require("./_push");
 const { report, alertOwner } = require("./_monitor");
 const { stripe, stripeOn, testMode } = require("./_stripe");
@@ -37,6 +37,21 @@ async function deepCheck() {
       const r = await withTimeout(fetch("https://api.anthropic.com/v1/models?limit=1", { headers: { "x-api-key": process.env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01" } }), 10e3);
       if (r.status === 401) throw new Error("the AI key was rejected (check ANTHROPIC_API_KEY)");
       if (!r.ok) throw new Error("AI service returned " + r.status);
+      // Listing models works even with no credits left, so also make one tiny real
+      // call with the drafting model (1 output token — a tiny fraction of a cent).
+      const m = await withTimeout(fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: { "x-api-key": process.env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "Content-Type": "application/json" },
+        body: JSON.stringify({ model: QUOTE_MODEL, max_tokens: 1, messages: [{ role: "user", content: "ok" }] }),
+      }), 15e3);
+      if (!m.ok) {
+        const d = await m.json().catch(() => ({}));
+        const msg = String((d && d.error && d.error.message) || "");
+        if (/credit balance|billing|purchase credits|spend limit|usage limit/i.test(msg)) throw new Error("AI credits have run out — add credits at console.anthropic.com (Plans & Billing)");
+        if (m.status === 429 || m.status === 529) return "busy right now (" + m.status + ")";
+        throw new Error("AI drafting call failed: " + m.status + (msg ? " " + msg.slice(0, 120) : ""));
+      }
+      return QUOTE_MODEL;
     }),
     timed("Payments (Stripe)", async () => {
       if (!stripeOn()) return "not switched on (no STRIPE_SECRET_KEY)";
