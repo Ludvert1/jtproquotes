@@ -325,7 +325,8 @@ const warn = (where) => (e) => {
   // Permission and server errors from the database mean something is misconfigured; offline blips don't.
   const code = String((e && e.code) || "");
   // A slow or dropped connection (storage retry limit, timeouts) isn't a fault in the app.
-  if (code && !/unavailable|cancel|aborted|deadline-exceeded|retry-limit-exceeded/.test(code)) reportProblem("database: " + where, code + " " + ((e && e.message) || ""));
+  // Neither is a failed full-size photo upload (storage/unknown): the small copy is kept.
+  if (code && !/unavailable|cancel|aborted|deadline-exceeded|retry-limit-exceeded|storage\/unknown/.test(code)) reportProblem("database: " + where, code + " " + ((e && e.message) || ""));
 };
 
 /* A crash while drawing the screen shows a friendly message instead of a blank page, and is reported. */
@@ -959,6 +960,14 @@ function App() {
   const upsertQuote = async (q, options) => {
     if (CLOUD) {
       const before = quotes && quotes[q.id];
+      /* Once a photo's full-size copy is in Storage, the saved quote no longer
+         carries its small copy too — dropping the thumb from attachments that
+         have a url keeps photo-heavy quotes under Firestore's 1 MB limit.
+         Rendering already prefers the url (attSrc, the PDF), so nothing changes
+         on screen; the copy in memory keeps its thumb. */
+      const toSave = (q.attachments || []).some((a) => a && a.url && a.thumb)
+        ? Object.assign({}, q, { attachments: q.attachments.map((a) => { if (!a || !a.url || !a.thumb) return a; const copy = Object.assign({}, a); delete copy.thumb; return copy; }) })
+        : q;
       if (IS_PLAY_APP) {
         const reference = col("quotes").doc(q.id);
         await db.runTransaction(async (transaction) => {
@@ -966,9 +975,9 @@ function App() {
           const currentQuote = current.exists ? current.data() : null;
           if (options && Object.prototype.hasOwnProperty.call(options, "expectedRevision") && nativeRevision(currentQuote) !== options.expectedRevision) throw new Error("This quote changed on another device. Your edits are kept on this phone. Reopen the current quote before applying changes.");
           const signatures = currentQuote ? currentQuote.signatures : null;
-          transaction.set(reference, Object.assign({}, q, signatures ? { signatures } : {}));
+          transaction.set(reference, Object.assign({}, toSave, signatures ? { signatures } : {}));
         });
-      } else await col("quotes").doc(q.id).set(q);
+      } else await col("quotes").doc(q.id).set(toSave);
       /* A quote changing hands tells the right people — submitted → the
          approvers, approved or sent back → the associate. Fired after the
          save so the server reads the real stored quote, never trusting what
@@ -1715,12 +1724,12 @@ function shrinkImage(file, maxEdge) {
         /* A small copy is kept inside the quote itself. It means the photos show
            on the quote and in the PDF even when Firebase Storage isn't set up,
            and the PDF never has to fetch an image from another site. */
-        const ts = Math.min(1, 560 / Math.max(img.width, img.height));
+        const ts = Math.min(1, 320 / Math.max(img.width, img.height));
         const tc = document.createElement("canvas");
         tc.width = Math.max(1, Math.round(img.width * ts)); tc.height = Math.max(1, Math.round(img.height * ts));
         const tx = tc.getContext("2d"); tx.fillStyle = "#fff"; tx.fillRect(0, 0, tc.width, tc.height);
         tx.drawImage(img, 0, 0, tc.width, tc.height);
-        const thumb = tc.toDataURL("image/jpeg", 0.68);
+        const thumb = tc.toDataURL("image/jpeg", 0.55);
         resolve({ name: file.name || "photo.jpg", mediaType: "image/jpeg", data: dataUrl.split(",")[1], dataUrl, thumb });
       };
       img.src = fr.result;
@@ -2417,7 +2426,11 @@ function QuoteForm({ me, isOwner, isManager, settings, notify, existing, onSave,
   const baseRevision = useRef(existing && Object.prototype.hasOwnProperty.call(existing, "__mobileBaseRevision") ? existing.__mobileBaseRevision : nativeRevision(existing));
   const saveQueue = useRef(Promise.resolve());
   const onAutosave = (draft) => {
-    if (!IS_PLAY_APP) return persistAutosave(draft);
+    if (!IS_PLAY_APP) return persistAutosave(draft).catch((e) => {
+      setSaveState(t("Edits are not saved"));
+      setSaveError((e && e.message) || "Could not save. Reconnect and retry.");
+      notify(t("Couldn't save that — try again."));
+    });
     const work = saveQueue.current.catch(() => {}).then(async () => {
       if (navigator.onLine === false) throw new Error("You're offline. Reconnect, then retry saving your edits.");
       const errors = nativeQuoteErrors(draft, settings, false).filter((x) => x !== "Enter the client's name.");

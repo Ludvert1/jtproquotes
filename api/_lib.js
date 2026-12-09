@@ -625,6 +625,9 @@ async function callClaude({ model, system, tools, toolName, content, maxTokens }
     if (r.status === 404 || (data && data.error && /model/i.test(String(data.error.message || "")))) {
       throw Object.assign(new Error("The AI model name isn't available on this account. Set QUOTE_MODEL in Vercel."), { code: 503 });
     }
+    if (r.status === 400 && data && data.error && data.error.type === "invalid_request_error" && /credit balance/i.test(String(data.error.message || ""))) {
+      throw Object.assign(new Error("The AI account is out of credits — add credits in the Anthropic Console."), { code: 503 });
+    }
     throw Object.assign(new Error("The AI service returned an error."), { code: 502 });
   }
   const block = (data.content || []).find((b) => b.type === "tool_use" && b.name === toolName);
