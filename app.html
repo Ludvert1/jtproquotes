@@ -1808,13 +1808,26 @@ function App() {
   const upsertQuote = async (q, options) => {
     if (CLOUD) {
       const before = quotes && quotes[q.id];
-      const toSave = (q.attachments || []).some(a => a && a.url && a.thumb) ? Object.assign({}, q, {
-        attachments: q.attachments.map(a => {
-          if (!a || !a.url || !a.thumb) return a;
+      const atts = q.attachments || [];
+      const prepared = await Promise.all(atts.map(async a => {
+        if (!a || !a.thumb) return a;
+        if (a.url) {
           const copy = Object.assign({}, a);
           delete copy.thumb;
           return copy;
-        })
+        }
+        if (typeof a.thumb === "string" && a.thumb.indexOf("data:image") === 0 && a.thumb.length > 40000) {
+          try {
+            const smaller = await reshrinkThumb(a.thumb);
+            if (smaller && smaller.length < a.thumb.length) return Object.assign({}, a, {
+              thumb: smaller
+            });
+          } catch (e) {}
+        }
+        return a;
+      }));
+      const toSave = prepared.some((a, i) => a !== atts[i]) ? Object.assign({}, q, {
+        attachments: prepared
       }) : q;
       if (IS_PLAY_APP) {
         const reference = col("quotes").doc(q.id);
@@ -3582,6 +3595,30 @@ const dataUrlToBlob = dataUrl => {
     type: mime
   });
 };
+function reshrinkThumb(dataUrl) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onerror = () => reject(new Error("Could not decode that photo."));
+    img.onload = () => {
+      try {
+        const scale = Math.min(1, 320 / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const cv = document.createElement("canvas");
+        cv.width = w;
+        cv.height = h;
+        const ctx = cv.getContext("2d");
+        ctx.fillStyle = "#fff";
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(cv.toDataURL("image/jpeg", 0.55));
+      } catch (e) {
+        reject(e);
+      }
+    };
+    img.src = dataUrl;
+  });
+}
 const RANGE_BY_CONFIDENCE = {
   high: [0.95, 1.08],
   medium: [0.9, 1.15],

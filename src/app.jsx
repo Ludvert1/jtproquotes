@@ -964,10 +964,24 @@ function App() {
          carries its small copy too — dropping the thumb from attachments that
          have a url keeps photo-heavy quotes under Firestore's 1 MB limit.
          Rendering already prefers the url (attSrc, the PDF), so nothing changes
-         on screen; the copy in memory keeps its thumb. */
-      const toSave = (q.attachments || []).some((a) => a && a.url && a.thumb)
-        ? Object.assign({}, q, { attachments: q.attachments.map((a) => { if (!a || !a.url || !a.thumb) return a; const copy = Object.assign({}, a); delete copy.thumb; return copy; }) })
-        : q;
+         on screen; the copy in memory keeps its thumb.
+         An attachment with no Storage copy can still carry an oversized thumb
+         saved before the 320px standard; re-encoding those on the way out
+         heals older quotes back under the limit. A failed re-encode keeps
+         the original thumb — a save must never drop a photo. */
+      const atts = q.attachments || [];
+      const prepared = await Promise.all(atts.map(async (a) => {
+        if (!a || !a.thumb) return a;
+        if (a.url) { const copy = Object.assign({}, a); delete copy.thumb; return copy; }
+        if (typeof a.thumb === "string" && a.thumb.indexOf("data:image") === 0 && a.thumb.length > 40000) {
+          try {
+            const smaller = await reshrinkThumb(a.thumb);
+            if (smaller && smaller.length < a.thumb.length) return Object.assign({}, a, { thumb: smaller });
+          } catch (e) { /* keep the original thumb */ }
+        }
+        return a;
+      }));
+      const toSave = prepared.some((a, i) => a !== atts[i]) ? Object.assign({}, q, { attachments: prepared }) : q;
       if (IS_PLAY_APP) {
         const reference = col("quotes").doc(q.id);
         await db.runTransaction(async (transaction) => {
@@ -1746,6 +1760,32 @@ const dataUrlToBlob = (dataUrl) => {
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
   return new Blob([bytes], { type: mime });
 };
+
+/* Re-encode an embedded thumb data URL down to the current standard (max
+   edge 320px, JPEG 0.55, white background — the same output shrinkImage
+   produces for new photos). Used on save to heal quotes written before
+   that standard existed. Rejects on any failure; callers keep the
+   original thumb, so a photo is never dropped. */
+function reshrinkThumb(dataUrl) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onerror = () => reject(new Error("Could not decode that photo."));
+    img.onload = () => {
+      try {
+        const scale = Math.min(1, 320 / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const cv = document.createElement("canvas");
+        cv.width = w; cv.height = h;
+        const ctx = cv.getContext("2d");
+        ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(cv.toDataURL("image/jpeg", 0.55));
+      } catch (e) { reject(e); }
+    };
+    img.src = dataUrl;
+  });
+}
 
 /* The reply never states one firm figure off a photo — it gives a range whose
    width follows how sure the draft is. Mirrors priceRange in api/_lib.js. */
